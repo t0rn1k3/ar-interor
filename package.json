@@ -1,0 +1,14 @@
+{
+  "name": "ai-ar-interior-design-platform",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/mobile",
+    "packages/shared-types",
+    "backend/supabase",
+    "services/ai-3d-worker"
+  ],
+  "scripts": {
+    "prepare": "husky install"
+  }
+}
