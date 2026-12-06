@@ -1,14 +1,37 @@
 {
-  "name": "ai-ar-interior-design-platform",
+  "name": "ai-ar-interior-design-app",
   "version": "1.0.0",
   "private": true,
-  "workspaces": [
-    "apps/mobile",
-    "packages/shared-types",
-    "backend/supabase",
-    "services/ai-3d-worker"
-  ],
   "scripts": {
-    "prepare": "husky install"
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web",
+    "build": "expo build",
+    "eject": "expo eject"
+  },
+  "dependencies": {
+    "expo": "^46.0.0",
+    "expo-camera": "^12.0.0",
+    "expo-gl": "^11.0.0",
+    "expo-gl-cpp": "^11.0.0",
+    "expo-image-picker": "^13.0.0",
+    "expo-navigation-container": "^4.0.0",
+    "expo-screen-orientation": "^4.0.0",
+    "expo-status-bar": "^1.2.0",
+    "react": "18.0.0",
+    "react-native": "0.69.0",
+    "react-native-svg": "^13.0.0",
+    "react-native-webview": "^11.0.0",
+    "styled-components": "^5.3.3",
+    "typescript": "^4.6.3"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.17.0",
+    "@types/react": "^18.0.0",
+    "@types/react-native": "^0.69.0",
+    "expo-cli": "^5.0.0",
+    "jest": "^27.0.0",
+    "ts-jest": "^27.0.0"
   }
 }
