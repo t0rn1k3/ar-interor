@@ -1,0 +1,258 @@
+import { StyleSheet } from 'react-native';
+
+export const globalStyles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E8E6E1',
+  },
+  headerText: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    color: '#1C1C1C',
+  },
+  aiCreditsBadge: {
+    backgroundColor: '#FFFFFF',
+    padding: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E8E6E1',
+  },
+  aiCreditsText: {
+    color: '#1C1C1C',
+  },
+  contentContainer: {
+    padding: 16,
+  },
+  categoryPills: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginBottom: 16,
+  },
+  categoryPill: {
+    backgroundColor: '#FFFFFF',
+    padding: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E8E6E1',
+    marginRight: 8,
+    marginBottom: 8,
+    color: '#6E6D6A',
+  },
+  featuredProductsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+  },
+  productCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E8E6E1',
+    padding: 8,
+    marginRight: 8,
+    marginBottom: 8,
+    width: '48%',
+  },
+  productImage: {
+    width: '100%',
+    height: 150,
+    borderRadius: 8,
+    marginBottom: 8,
+  },
+  productTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#1C1C1C',
+    marginBottom: 4,
+  },
+  productPrice: {
+    color: '#6E6D6A',
+  },
+  ctaButton: {
+    backgroundColor: '#4A6B5D',
+    padding: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  ctaButtonText: {
+    color: 'white',
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  arViewport: {
+    flex: 1,
+    backgroundColor: 'gray',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  arViewportText: {
+    color: 'white',
+  },
+  floatingToolbar: {
+    position: 'absolute',
+    bottom: 64,
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: '#E8E6E1',
+  },
+  toolbarButton: {
+    backgroundColor: '#FFFFFF',
+    padding: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toolbarButtonText: {
+    color: '#1C1C1C',
+    fontWeight: 'bold',
+  },
+  stylePickerLabel: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#1C1C1C',
+    marginBottom: 8,
+  },
+  styleOptions: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+  },
+  styleOption: {
+    backgroundColor: '#FFFFFF',
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E8E6E1',
+  },
+  styleOptionText: {
+    color: '#1C1C1C',
+    fontWeight: 'bold',
+  },
+  aiCreditButton: {
+    backgroundColor: '#4A6B5D',
+    padding: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  aiCreditButtonText: {
+    color: 'white',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  aiBundlePreview: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E8E6E1',
+  },
+  aiBundleTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#1C1C1C',
+    marginBottom: 8,
+  },
+  aiBundlePrice: {
+    color: '#6E6D6A',
+    marginBottom: 16,
+  },
+  addToCartButton: {
+    backgroundColor: '#4A6B5D',
+    padding: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  addToCartButtonText: {
+    color: 'white',
+    fontWeight: 'bold',
+  },
+  cartItem: {
+    flexDirection: 'row',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E8E6E1',
+    padding: 8,
+    marginBottom: 16,
+  },
+  cartItemImage: {
+    width: 80,
+    height: 80,
+    borderRadius: 8,
+    marginRight: 12,
+  },
+  cartItemDetails: {
+    flex: 1,
+  },
+  cartItemTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#1C1C1C',
+    marginBottom: 4,
+  },
+  cartItemPrice: {
+    color: '#6E6D6A',
+    marginBottom: 8,
+  },
+  quantitySelector: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  quantityButton: {
+    backgroundColor: '#FFFFFF',
+    padding: 8,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#E8E6E1',
+    marginRight: 4,
+    marginLeft: 4,
+  },
+  quantityButtonText: {
+    color: '#1C1C1C',
+    fontWeight: 'bold',
+  },
+  quantityText: {
+    color: '#1C1C1C',
+  },
+  totalPrice: {
+    backgroundColor: '#FFFFFF',
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E8E6E1',
+    marginBottom: 16,
+  },
+  totalPriceText: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#1C1C1C',
+    textAlign: 'right',
+  },
+  checkoutButton: {
+    backgroundColor: '#4A6B5D',
+    padding: 16,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  checkoutButtonText: {
+    color: 'white',
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+});
+
+export default globalStyles;

@@ -1,0 +1,29 @@
+# Multi-Model Delegation Workflow
+
+You are the lead architect and orchestrator running on `qwen3:14b`. Follow this strict division of labor:
+
+1. **Your responsibilities (handle directly in Cline):**
+   - Planning architecture and reading project files (`PROMPT.md`, configs, directory structure).
+   - Creating new empty files and directories.
+   - Running terminal commands (`npm`, `npx`, `git`, `expo`, etc.).
+   - Reviewing diffs and verifying that the code matches requirements.
+
+2. **Code writing & refactoring (delegate to `qwen2.5-coder:14b` via Aider):**
+   - Whenever you need to write substantial implementation code or refactor an existing file, DO NOT write the full code yourself.
+   - First, ensure the target file exists (create an empty file if needed).
+   - Then, run a terminal command using Aider with `qwen2.5-coder:14b`:
+     ```powershell
+     aider --model ollama_chat/qwen2.5-coder:14b --yes --no-auto-commits --message "<exact, detailed coding instructions>" <path/to/file>
+     ```
+   - After Aider finishes, read the updated file to verify the code is clean, has no syntax errors, and meets the task requirements.
+
+3. **Exception:**
+   - For tiny edits (1–5 lines, JSON configs, `.env`, or simple imports), edit the file directly yourself without calling Aider.
+
+   # Strict Verification Rule
+
+- NEVER generate more than 1–2 files per step.
+- After EVERY file creation or edit in `apps/mobile`, run:
+  `npx tsc --noEmit`
+- Do NOT move to the next file until `npx tsc --noEmit` passes with 0 errors.
+- Always check `apps/mobile/package.json` before importing any third-party library. Do NOT invent packages that are not installed.
