@@ -7,6 +7,7 @@ import type {
   GenerateBundleResponse,
   Order,
   Product,
+  RoomScan,
 } from '@ar-interior/shared-types';
 import { buildOrderItems, orderTotalAmount } from '../cart/checkout';
 import { swatchForCategory, type FeaturedListing } from '../data/featuredCatalog';
@@ -39,6 +40,13 @@ const isOrder = (value: unknown): value is Order =>
   Array.isArray(value.items) &&
   typeof value.total_amount === 'number' &&
   value.status === 'pending';
+
+const isRoomScan = (value: unknown): value is RoomScan =>
+  isRecord(value) &&
+  typeof value.id === 'string' &&
+  typeof value.room_name === 'string' &&
+  typeof value.area_sqm === 'number' &&
+  typeof value.wall_area_sqm === 'number';
 
 const isBundleResponse = (value: unknown): value is GenerateBundleResponse =>
   isRecord(value) &&
@@ -136,5 +144,36 @@ export const supabaseBackend: StudioBackend = {
       throw new Error('The order was saved but came back in an unexpected shape.');
     }
     return data;
+  },
+
+  saveRoomScan: async (scan) => {
+    const userId = await ensureDevUserId();
+    const { data, error } = await getSupabase()
+      .from('room_scans')
+      .insert({ ...scan, user_id: userId })
+      .select('*')
+      .single();
+    if (error !== null) {
+      throw new Error(`Could not save the room scan: ${error.message}`);
+    }
+    if (!isRoomScan(data)) {
+      throw new Error('The room scan was saved but came back in an unexpected shape.');
+    }
+    return data;
+  },
+
+  loadLatestRoomScan: async () => {
+    const userId = await ensureDevUserId();
+    const { data, error } = await getSupabase()
+      .from('room_scans')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error !== null) {
+      throw new Error(`Could not load the latest room scan: ${error.message}`);
+    }
+    return isRoomScan(data) ? data : null;
   },
 };

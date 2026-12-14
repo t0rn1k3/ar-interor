@@ -6,7 +6,14 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { AIBundle, DesignStyle, Order, UnitType } from '@ar-interior/shared-types';
+import type {
+  AIBundle,
+  DesignStyle,
+  NewRoomScan,
+  Order,
+  RoomScan,
+  UnitType,
+} from '@ar-interior/shared-types';
 import type { Catalog } from '../data/featuredCatalog';
 import { studioBackend } from '../services/studioBackend';
 
@@ -40,6 +47,10 @@ type StudioStateValue = {
   changeQuantity: (id: string, delta: number) => void;
   /** Resolves to `null` when the cart is empty; rejects with a user-facing message on failure. */
   placeOrder: () => Promise<Order | null>;
+  /** The most recently saved scan, loaded at startup. */
+  roomScan: RoomScan | null;
+  /** Rejects with a user-facing message on failure. */
+  saveRoomScan: (scan: NewRoomScan) => Promise<RoomScan>;
 };
 
 const EMPTY_CATALOG: Catalog = { categories: [], listings: [] };
@@ -54,6 +65,7 @@ export const StudioStateProvider = ({ children }: { children: ReactNode }) => {
   const [credits, setCredits] = useState<number | null>(null);
   const [items, setItems] = useState<CartLine[]>([]);
   const [lastOrder, setLastOrder] = useState<Order | null>(null);
+  const [roomScan, setRoomScan] = useState<RoomScan | null>(null);
 
   const reloadCatalog = useCallback(() => {
     setCatalogState({ status: 'loading' });
@@ -75,7 +87,21 @@ export const StudioStateProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     reloadCatalog();
     refreshCredits();
+    studioBackend
+      .loadLatestRoomScan()
+      .then(setRoomScan)
+      .catch((error: unknown) => console.warn(messageOf(error, 'Could not load the last room scan.')));
   }, [reloadCatalog, refreshCredits]);
+
+  const saveRoomScan = async (scan: NewRoomScan): Promise<RoomScan> => {
+    try {
+      const saved = await studioBackend.saveRoomScan(scan);
+      setRoomScan(saved);
+      return saved;
+    } catch (error) {
+      throw new Error(messageOf(error, 'Could not save the room scan.'));
+    }
+  };
 
   const generateBundle = async (style: DesignStyle): Promise<AIBundle> => {
     try {
@@ -138,6 +164,8 @@ export const StudioStateProvider = ({ children }: { children: ReactNode }) => {
         addLines,
         changeQuantity,
         placeOrder,
+        roomScan,
+        saveRoomScan,
       }}
     >
       {children}

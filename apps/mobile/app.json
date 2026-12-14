@@ -37,7 +37,20 @@
         }
       ],
       "expo-sqlite",
-      "expo-asset"
+      "expo-asset",
+      [
+        "@reactvision/react-viro",
+        {
+          "provider": "none",
+          "telemetry": false,
+          "android": {
+            "xRMode": ["AR"]
+          },
+          "ios": {
+            "cameraUsagePermission": "Allow AR Interior to use the camera to scan your room."
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

@@ -2,8 +2,8 @@ import type { Order, OrderItem } from '@ar-interior/shared-types';
 import type { CartLine } from '../state/StudioState';
 import { billedQuantity, lineTotalCents } from './pricing';
 
-/** Local checkout has no signed-in account yet. Orders stay on the device. */
-const LOCAL_CHECKOUT_USER_ID = '00000000-0000-4000-8000-000000000001';
+/** Local mode has no signed-in account. Orders and scans stay on the device. */
+export const LOCAL_CHECKOUT_USER_ID = '00000000-0000-4000-8000-000000000001';
 
 /** Order lines with sqm quantities already including the waste margin. */
 export const buildOrderItems = (items: readonly CartLine[]): OrderItem[] =>
@@ -19,7 +19,7 @@ export const orderTotalAmount = (items: readonly CartLine[]): number =>
   items.reduce((sum, item) => sum + lineTotalCents(item), 0) / 100;
 
 export const buildOrder = (items: readonly CartLine[]): Order => ({
-  id: createOrderId(),
+  id: createLocalId(),
   user_id: LOCAL_CHECKOUT_USER_ID,
   items: buildOrderItems(items),
   total_amount: orderTotalAmount(items),
@@ -27,7 +27,8 @@ export const buildOrder = (items: readonly CartLine[]): Order => ({
   created_at: new Date().toISOString(),
 });
 
-const createOrderId = (): string =>
+/** Random v4-shaped UUID for records that never reach the database. */
+export const createLocalId = (): string =>
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
     const random = Math.floor(Math.random() * 16);
     const value = char === 'x' ? random : (random & 0x3) | 0x8;

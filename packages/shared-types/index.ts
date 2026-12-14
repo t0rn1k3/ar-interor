@@ -99,6 +99,9 @@ export interface RoomScan {
   created_at: string;
 }
 
+/** Columns the client sends when saving a scan; the database fills in the rest. */
+export type NewRoomScan = Pick<RoomScan, 'room_name' | 'area_sqm' | 'wall_area_sqm' | 'scan_data'>;
+
 export interface UserProfile {
   id: string;
   full_name: string | null;

@@ -1,4 +1,5 @@
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import type { SurfaceKind } from '../../ar/roomScan';
 import type { FeaturedListing } from '../../data/featuredCatalog';
 import { theme } from '../../theme/theme';
 
@@ -9,20 +10,31 @@ type SurfaceCalculatorProps = {
   listings: readonly FeaturedListing[];
   selectedId: string;
   measuredSqm: string;
+  surfaceKind: SurfaceKind | null;
+  /** Area the scan found for the selected product's surface, or `null` before any scan. */
+  scannedSqm: number | null;
+  /** True while `measuredSqm` mirrors the scan rather than a typed value. */
+  usingScan: boolean;
   onSelect: (productId: string) => void;
   onChangeMeasuredSqm: (value: string) => void;
+  onUseScan: () => void;
 };
 
 const SurfaceCalculator = ({
   listings,
   selectedId,
   measuredSqm,
+  surfaceKind,
+  scannedSqm,
+  usingScan,
   onSelect,
   onChangeMeasuredSqm,
+  onUseScan,
 }: SurfaceCalculatorProps) => {
   const selected = listings.find((item) => item.product.id === selectedId);
   const measured = parseSqm(measuredSqm);
   const quote = selected !== undefined && measured !== null ? quoteSurface(selected, measured) : null;
+  const surfaceWord = surfaceKind === 'floor' ? 'Floor' : 'Wall';
 
   return (
     <View style={styles.panel}>
@@ -47,12 +59,21 @@ const SurfaceCalculator = ({
           );
         })}
       </View>
-      {selected !== undefined ? (
-        <Text style={styles.pbr}>
-          PBR · albedo {selected.swatch} · normal · roughness
+      {selected !== undefined ? <Text style={styles.pbr}>{materialNote(selected)}</Text> : null}
+      <View style={styles.labelRow}>
+        <Text style={styles.label}>
+          {surfaceWord} area (sqm){usingScan && scannedSqm !== null ? ' · from scan' : ''}
         </Text>
-      ) : null}
-      <Text style={styles.label}>Wall or floor area (sqm)</Text>
+        {!usingScan && scannedSqm !== null ? (
+          <TouchableOpacity
+            onPress={onUseScan}
+            accessibilityRole="button"
+            accessibilityLabel={`Use scanned area of ${scannedSqm.toFixed(1)} square meters`}
+          >
+            <Text style={styles.useScan}>Use scan ({scannedSqm.toFixed(1)})</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
       <TextInput
         value={measuredSqm}
         onChangeText={onChangeMeasuredSqm}
@@ -71,6 +92,15 @@ const SurfaceCalculator = ({
       )}
     </View>
   );
+};
+
+const materialNote = ({ product, swatch }: FeaturedListing): string => {
+  const maps = [
+    product.texture_albedo_url !== null ? 'albedo' : null,
+    product.texture_normal_url !== null ? 'normal' : null,
+    product.texture_roughness_url !== null ? 'roughness' : null,
+  ].filter((name): name is string => name !== null);
+  return maps.length > 0 ? `PBR · ${maps.join(' · ')}` : `PBR · flat color ${swatch}`;
 };
 
 const parseSqm = (value: string): number | null => {
@@ -149,10 +179,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginBottom: 8,
   },
+  labelRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
   label: {
     color: theme.textSecondary,
     fontSize: 13,
-    marginBottom: 6,
+  },
+  useScan: {
+    color: theme.primary,
+    fontSize: 13,
+    fontWeight: '700',
   },
   input: {
     backgroundColor: theme.surface,
