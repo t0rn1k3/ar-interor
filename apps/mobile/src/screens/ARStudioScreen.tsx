@@ -2,9 +2,11 @@ import { useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import CameraViewport from '../components/ar/CameraViewport';
 import FurnitureControls from '../components/ar/FurnitureControls';
+import FurnitureModelView from '../components/ar/FurnitureModelView';
 import StudioToolbar, { type StudioMode } from '../components/ar/StudioToolbar';
 import SurfaceCalculator from '../components/ar/SurfaceCalculator';
 import { useStudioState } from '../state/StudioState';
+import { bundledModelFor } from '../three/models';
 import { theme } from '../theme/theme';
 
 type ARStudioScreenProps = {
@@ -37,28 +39,19 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
   // Falls back to the first item so a selection exists as soon as the catalog arrives.
   const placed = furniture.find((item) => item.product.id === furnitureId) ?? furniture[0];
   const surface = surfaces.find((item) => item.product.id === surfaceId) ?? surfaces[0];
+  const placedModel = placed === undefined ? null : bundledModelFor(placed.product);
 
   return (
     <View style={styles.container}>
       <CameraViewport />
 
-      {mode === 'furniture' && placed !== undefined ? (
-        <View pointerEvents="none" style={styles.markerLayer}>
-          <View
-            style={[
-              styles.marker,
-              {
-                backgroundColor: placed.swatch,
-                transform: [{ scale }, { rotate: `${rotation}deg` }],
-              },
-            ]}
-          >
-            <Text style={styles.markerTitle}>{placed.product.title}</Text>
-            <Text style={styles.markerMeta}>
-              {scale.toFixed(1)}× · {rotation}°
-            </Text>
-          </View>
-        </View>
+      {mode === 'furniture' && placed !== undefined && placedModel !== null ? (
+        <FurnitureModelView
+          assetModule={placedModel}
+          title={placed.product.title}
+          scale={scale}
+          rotation={rotation}
+        />
       ) : null}
 
       {mode === 'surfaces' && surface !== undefined ? (
@@ -117,33 +110,6 @@ const styles = StyleSheet.create({
   container: {
     backgroundColor: theme.background,
     flex: 1,
-  },
-  markerLayer: {
-    alignItems: 'center',
-    left: 0,
-    position: 'absolute',
-    right: 0,
-    top: 72,
-  },
-  marker: {
-    alignItems: 'center',
-    borderColor: 'rgba(255, 255, 255, 0.9)',
-    borderRadius: 16,
-    borderWidth: 1,
-    justifyContent: 'center',
-    minWidth: 140,
-    paddingHorizontal: 16,
-    paddingVertical: 18,
-  },
-  markerTitle: {
-    color: theme.textPrimary,
-    fontSize: 15,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  markerMeta: {
-    color: theme.textSecondary,
-    marginTop: 4,
   },
   surfaceWash: {
     bottom: 0,
