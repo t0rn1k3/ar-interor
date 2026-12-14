@@ -6,7 +6,13 @@ export default function ARStudioRoute() {
 
   return (
     <ARStudioScreen
-      onBack={() => router.back()}
+      onBack={() => {
+        if (router.canGoBack()) {
+          router.back();
+        } else {
+          router.replace('/');
+        }
+      }}
       onOpenCart={() => router.push('/cart')}
       onOpenAIRedesign={() => router.push('/ai-designer')}
     />
