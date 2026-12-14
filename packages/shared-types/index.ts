@@ -63,6 +63,31 @@ export interface AIBundle {
   created_at: string;
 }
 
+export type DesignStyle = 'scandinavian' | 'japandi' | 'minimalist';
+
+/** Response of the `deduct-credit` Edge Function. */
+export interface DeductCreditResponse {
+  ai_credits: number;
+}
+
+/** Request body of the `generate-bundle` Edge Function. */
+export interface GenerateBundleRequest {
+  style: DesignStyle;
+}
+
+/** Response of the `generate-bundle` Edge Function. */
+export interface GenerateBundleResponse {
+  bundle: AIBundle;
+  /** Balance after the credit for this bundle was spent. */
+  ai_credits: number;
+}
+
+/** Error body returned by every Edge Function on a non-2xx status. */
+export interface EdgeFunctionError {
+  error: 'unauthorized' | 'invalid_request' | 'insufficient_credits' | 'no_products' | 'internal';
+  message: string;
+}
+
 export interface RoomScan {
   id: string;
   user_id: string;
