@@ -3,24 +3,17 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import CategoryPills, { type CategoryFilter } from '../components/CategoryPills';
 import CreditsBadge from '../components/CreditsBadge';
 import ProductCard from '../components/ProductCard';
-import {
-  DEFAULT_AI_CREDITS,
-  FEATURED_CATEGORIES,
-  FEATURED_LISTINGS,
-} from '../data/featuredCatalog';
+import { FEATURED_CATEGORIES, FEATURED_LISTINGS } from '../data/featuredCatalog';
+import { useStudioState } from '../state/StudioState';
 import { theme } from '../theme/theme';
 
 type HomeScreenProps = {
   onStartScan: () => void;
   onOpenCart: () => void;
-  aiCredits?: number;
 };
 
-const HomeScreen = ({
-  onStartScan,
-  onOpenCart,
-  aiCredits = DEFAULT_AI_CREDITS,
-}: HomeScreenProps) => {
+const HomeScreen = ({ onStartScan, onOpenCart }: HomeScreenProps) => {
+  const { credits } = useStudioState();
   const [filter, setFilter] = useState<CategoryFilter>('all');
 
   const listings = useMemo(
@@ -47,7 +40,7 @@ const HomeScreen = ({
           >
             <Text style={styles.headerAction}>Cart</Text>
           </TouchableOpacity>
-          <CreditsBadge credits={aiCredits} />
+          <CreditsBadge credits={credits} />
         </View>
       </View>
 

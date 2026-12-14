@@ -23,7 +23,7 @@ export default function AIDesignerRoute() {
         >
           <Text style={styles.closeText}>Close</Text>
         </Pressable>
-        <AIDesignerBottomSheet />
+        <AIDesignerBottomSheet onAddedToCart={() => router.replace('/cart')} />
       </View>
     </View>
   );

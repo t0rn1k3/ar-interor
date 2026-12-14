@@ -1,112 +1,188 @@
-import { StyleSheet, View, Text, TouchableOpacity, ScrollView } from 'react-native';
-import React from 'react';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import type { AIBundle } from '@ar-interior/shared-types';
+import {
+  AI_BUNDLES,
+  DESIGN_STYLES,
+  listingsForBundle,
+  type DesignStyle,
+} from '../data/aiBundles';
+import { useStudioState, type CartLine } from '../state/StudioState';
 import { theme } from '../theme/theme';
 
-const AIDesignerBottomSheet: React.FC = () => {
+type AIDesignerBottomSheetProps = {
+  onAddedToCart: () => void;
+};
+
+const AIDesignerBottomSheet = ({ onAddedToCart }: AIDesignerBottomSheetProps) => {
+  const { credits, spendCredit, addLines } = useStudioState();
+  const [style, setStyle] = useState<DesignStyle>('scandinavian');
+  const [generated, setGenerated] = useState<Partial<Record<DesignStyle, AIBundle>>>({});
+
+  const bundle = generated[style];
+  const listings = bundle === undefined ? [] : listingsForBundle(bundle);
+
+  const generate = () => {
+    if (generated[style] !== undefined) {
+      return;
+    }
+    if (!spendCredit()) {
+      return;
+    }
+    setGenerated((current) => ({ ...current, [style]: AI_BUNDLES[style] }));
+  };
+
+  const addAll = () => {
+    const lines: CartLine[] = listings.map((item) => ({
+      id: item.product.id,
+      title: item.product.title,
+      swatch: item.swatch,
+      unitPrice: item.product.price,
+      unitType: item.product.unit_type,
+      quantity: item.product.unit_type === 'sqm' ? 10 : 1,
+    }));
+    addLines(lines);
+    onAddedToCart();
+  };
+
   return (
-    <View style={styles.container}>
-      <ScrollView style={styles.content}>
-        <View style={styles.stylePicker}>
-          <Text style={styles.stylePickerLabel}>Choose a Style:</Text>
-          <View style={styles.styleOptions}>
-            <TouchableOpacity style={styles.styleOption}>
-              <Text style={styles.styleOptionText}>Scandinavian</Text>
+    <ScrollView contentContainerStyle={styles.content}>
+      <Text style={styles.credits}>{credits} AI credits left</Text>
+      <Text style={styles.label}>Choose a style</Text>
+      <View style={styles.stylesRow}>
+        {DESIGN_STYLES.map((option) => {
+          const selected = option.id === style;
+          return (
+            <TouchableOpacity
+              key={option.id}
+              style={[styles.styleOption, selected && styles.styleOptionSelected]}
+              onPress={() => setStyle(option.id)}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              accessibilityLabel={option.label}
+            >
+              <Text style={[styles.styleOptionText, selected && styles.styleOptionTextSelected]}>
+                {option.label}
+              </Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.styleOption}>
-              <Text style={styles.styleOptionText}>Japandi</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.styleOption}>
-              <Text style={styles.styleOptionText}>Minimalist</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-        
-        <TouchableOpacity style={styles.aiCreditButton}>
-          <Text style={styles.aiCreditButtonText}>Spend 1 AI Credit</Text>
+          );
+        })}
+      </View>
+
+      {bundle === undefined ? (
+        <TouchableOpacity
+          style={[styles.primaryButton, credits < 1 && styles.primaryButtonDisabled]}
+          onPress={generate}
+          disabled={credits < 1}
+          accessibilityRole="button"
+          accessibilityLabel="Spend 1 AI credit"
+        >
+          <Text style={styles.primaryButtonText}>
+            {credits < 1 ? 'No AI credits left' : 'Spend 1 AI credit'}
+          </Text>
         </TouchableOpacity>
-        
-        <View style={styles.aiBundlePreview}>
-          <Text style={styles.aiBundleTitle}>AIBundle: Scandinavian Minimalist</Text>
-          <Text style={styles.aiBundlePrice}>Total: $999.99</Text>
-          <TouchableOpacity style={styles.addToCartButton}>
-            <Text style={styles.addToCartButtonText}>Add All to Cart</Text>
+      ) : (
+        <View style={styles.bundle}>
+          <Text style={styles.bundleTitle}>{bundle.title}</Text>
+          {listings.map((item) => (
+            <Text key={item.product.id} style={styles.bundleLine}>
+              {item.product.title}
+            </Text>
+          ))}
+          <Text style={styles.bundlePrice}>Total ${bundle.total_price.toFixed(2)}</Text>
+          <TouchableOpacity
+            style={styles.primaryButton}
+            onPress={addAll}
+            accessibilityRole="button"
+            accessibilityLabel="Add all to cart"
+          >
+            <Text style={styles.primaryButtonText}>Add all to cart</Text>
           </TouchableOpacity>
         </View>
-      </ScrollView>
-    </View>
+      )}
+    </ScrollView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: 'white',
-  },
   content: {
     padding: 16,
+    paddingBottom: 28,
   },
-  stylePicker: {
+  credits: {
+    color: theme.textSecondary,
+    fontSize: 13,
     marginBottom: 16,
   },
-  stylePickerLabel: {
-    fontSize: 16,
-    fontWeight: 'bold',
+  label: {
     color: theme.textPrimary,
-    marginBottom: 8,
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 10,
   },
-  styleOptions: {
+  stylesRow: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 16,
   },
   styleOption: {
     backgroundColor: theme.surface,
-    padding: 12,
+    borderColor: theme.border,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: theme.border,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  styleOptionSelected: {
+    backgroundColor: theme.primary,
+    borderColor: theme.primary,
   },
   styleOptionText: {
     color: theme.textPrimary,
-    fontWeight: 'bold',
+    fontWeight: '700',
   },
-  aiCreditButton: {
-    backgroundColor: theme.primary,
-    padding: 16,
-    borderRadius: 12,
+  styleOptionTextSelected: {
+    color: theme.surface,
+  },
+  primaryButton: {
     alignItems: 'center',
-    marginBottom: 16,
-  },
-  aiCreditButtonText: {
-    color: 'white',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  aiBundlePreview: {
-    backgroundColor: theme.surface,
+    backgroundColor: theme.primary,
     borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: theme.border,
+    paddingVertical: 14,
   },
-  aiBundleTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
+  primaryButtonDisabled: {
+    opacity: 0.45,
+  },
+  primaryButtonText: {
+    color: theme.surface,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  bundle: {
+    backgroundColor: theme.background,
+    borderColor: theme.border,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 16,
+  },
+  bundleTitle: {
     color: theme.textPrimary,
+    fontSize: 18,
+    fontWeight: '700',
     marginBottom: 8,
   },
-  aiBundlePrice: {
+  bundleLine: {
     color: theme.textSecondary,
-    marginBottom: 16,
+    fontSize: 15,
+    marginBottom: 4,
   },
-  addToCartButton: {
-    backgroundColor: theme.primary,
-    padding: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  addToCartButtonText: {
-    color: 'white',
-    fontWeight: 'bold',
+  bundlePrice: {
+    color: theme.textPrimary,
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 14,
+    marginTop: 8,
   },
 });
 

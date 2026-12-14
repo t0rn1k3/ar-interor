@@ -1,48 +1,18 @@
-import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Image } from 'react-native';
-import { useState } from 'react';
-import type { UnitType } from '@ar-interior/shared-types';
+import { StyleSheet, View, Text, TouchableOpacity, ScrollView } from 'react-native';
 import { theme } from '../theme/theme';
+import { useStudioState, type CartLine } from '../state/StudioState';
 
 /** Extra material billed for per-sqm products (wallpaper, flooring) to cover cutting waste. */
 const WASTE_MARGIN_PERCENT = 10;
 
-interface CartItem {
-  id: string;
-  title: string;
-  imageUrl: string;
-  unitPrice: number;
-  unitType: UnitType;
-  /** Pieces, or measured square meters for `sqm` products (before waste margin). */
-  quantity: number;
-}
-
-const INITIAL_ITEMS: CartItem[] = [
-  {
-    id: 'wallpaper-1',
-    title: 'Scandinavian Wallpaper',
-    imageUrl: 'https://example.com/wallpaper1.jpg',
-    unitPrice: 19.99,
-    unitType: 'sqm',
-    quantity: 10,
-  },
-  {
-    id: 'sofa-1',
-    title: 'Minimalist Sofa',
-    imageUrl: 'https://example.com/sofa1.jpg',
-    unitPrice: 499.99,
-    unitType: 'piece',
-    quantity: 1,
-  },
-];
-
 /** Quantity actually charged: sqm products include the waste margin. */
-const billedQuantity = (item: CartItem): number =>
+const billedQuantity = (item: CartLine): number =>
   item.unitType === 'sqm'
     ? (item.quantity * (100 + WASTE_MARGIN_PERCENT)) / 100
     : item.quantity;
 
 /** Line total in integer cents, so sums never pick up floating-point drift. */
-const lineTotalCents = (item: CartItem): number =>
+const lineTotalCents = (item: CartLine): number =>
   Math.round(Math.round(item.unitPrice * 100) * billedQuantity(item));
 
 const formatPrice = (cents: number): string => {
@@ -55,17 +25,7 @@ type CartScreenProps = {
 };
 
 const CartScreen = ({ onBack }: CartScreenProps) => {
-  const [items, setItems] = useState<CartItem[]>(INITIAL_ITEMS);
-
-  const changeQuantity = (id: string, delta: number) => {
-    setItems((current) =>
-      current.map((item) =>
-        item.id === id
-          ? { ...item, quantity: Math.max(1, item.quantity + delta) }
-          : item
-      )
-    );
-  };
+  const { items, changeQuantity } = useStudioState();
 
   const totalCents = items.reduce((sum, item) => sum + lineTotalCents(item), 0);
 
@@ -83,9 +43,12 @@ const CartScreen = ({ onBack }: CartScreenProps) => {
       </View>
 
       <ScrollView contentContainerStyle={styles.contentContainer}>
+        {items.length === 0 ? (
+          <Text style={styles.emptyText}>Your cart is empty.</Text>
+        ) : null}
         {items.map((item) => (
           <View key={item.id} style={styles.cartItem}>
-            <Image source={{ uri: item.imageUrl }} style={styles.cartItemImage} />
+            <View style={[styles.cartItemImage, { backgroundColor: item.swatch }]} />
             <View style={styles.cartItemDetails}>
               <Text style={styles.cartItemTitle}>{item.title}</Text>
               <Text style={styles.cartItemPrice}>
@@ -124,13 +87,16 @@ const CartScreen = ({ onBack }: CartScreenProps) => {
           </View>
         ))}
 
-        <View style={styles.totalPrice}>
-          <Text style={styles.totalPriceText}>Total: {formatPrice(totalCents)}</Text>
-        </View>
-
-        <TouchableOpacity style={styles.checkoutButton}>
-          <Text style={styles.checkoutButtonText}>Checkout</Text>
-        </TouchableOpacity>
+        {items.length > 0 ? (
+          <>
+            <View style={styles.totalPrice}>
+              <Text style={styles.totalPriceText}>Total: {formatPrice(totalCents)}</Text>
+            </View>
+            <TouchableOpacity style={styles.checkoutButton}>
+              <Text style={styles.checkoutButtonText}>Checkout</Text>
+            </TouchableOpacity>
+          </>
+        ) : null}
       </ScrollView>
     </View>
   );
@@ -161,6 +127,11 @@ const styles = StyleSheet.create({
   },
   contentContainer: {
     padding: 16,
+  },
+  emptyText: {
+    color: theme.textSecondary,
+    fontSize: 16,
+    marginBottom: 16,
   },
   cartItem: {
     flexDirection: 'row',
