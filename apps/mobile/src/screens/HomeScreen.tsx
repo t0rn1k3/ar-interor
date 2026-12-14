@@ -1,16 +1,44 @@
-import { StyleSheet, View, Text, TouchableOpacity, Image, ScrollView } from 'react-native';
+import { useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import CategoryPills, { type CategoryFilter } from '../components/CategoryPills';
+import CreditsBadge from '../components/CreditsBadge';
+import ProductCard from '../components/ProductCard';
+import {
+  DEFAULT_AI_CREDITS,
+  FEATURED_CATEGORIES,
+  FEATURED_LISTINGS,
+} from '../data/featuredCatalog';
 import { theme } from '../theme/theme';
 
 type HomeScreenProps = {
   onStartScan: () => void;
   onOpenCart: () => void;
+  aiCredits?: number;
 };
 
-const HomeScreen = ({ onStartScan, onOpenCart }: HomeScreenProps) => {
+const HomeScreen = ({
+  onStartScan,
+  onOpenCart,
+  aiCredits = DEFAULT_AI_CREDITS,
+}: HomeScreenProps) => {
+  const [filter, setFilter] = useState<CategoryFilter>('all');
+
+  const listings = useMemo(
+    () =>
+      FEATURED_LISTINGS.filter((listing) => {
+        if (filter === 'all') {
+          return true;
+        }
+        const category = FEATURED_CATEGORIES.find((item) => item.slug === filter);
+        return category !== undefined && listing.product.category_id === category.id;
+      }),
+    [filter],
+  );
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerText}>AR Interior Design</Text>
+        <Text style={styles.headerText}>AR Interior</Text>
         <View style={styles.headerActions}>
           <TouchableOpacity
             onPress={onOpenCart}
@@ -19,39 +47,30 @@ const HomeScreen = ({ onStartScan, onOpenCart }: HomeScreenProps) => {
           >
             <Text style={styles.headerAction}>Cart</Text>
           </TouchableOpacity>
-          <View style={styles.aiCreditsBadge}>
-            <Text style={styles.aiCreditsText}>AI Credits: 12</Text>
-          </View>
+          <CreditsBadge credits={aiCredits} />
         </View>
       </View>
-      
-      <ScrollView contentContainerStyle={styles.contentContainer}>
-        <View style={styles.categoryPills}>
-          <Text style={styles.categoryPill}>Wallpaper</Text>
-          <Text style={styles.categoryPill}>Flooring</Text>
-          <Text style={styles.categoryPill}>Sofa</Text>
-          <Text style={styles.categoryPill}>Lighting</Text>
-          <Text style={styles.categoryPill}>Decor</Text>
+
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.kicker}>Scandinavian collection</Text>
+        <Text style={styles.heading}>Pieces for a quiet room</Text>
+        <CategoryPills
+          categories={FEATURED_CATEGORIES}
+          selected={filter}
+          onSelect={setFilter}
+        />
+        <View style={styles.grid}>
+          {listings.map((listing) => (
+            <ProductCard
+              key={listing.product.id}
+              product={listing.product}
+              swatch={listing.swatch}
+            />
+          ))}
         </View>
-        
-        <View style={styles.featuredProductsGrid}>
-          <View style={styles.productCard}>
-            <Image source={{uri: 'https://example.com/wallpaper1.jpg'}} style={styles.productImage} />
-            <Text style={styles.productTitle}>Scandinavian Wallpaper</Text>
-            <Text style={styles.productPrice}>$19.99/sqm</Text>
-          </View>
-          <View style={styles.productCard}>
-            <Image source={{uri: 'https://example.com/flooring1.jpg'}} style={styles.productImage} />
-            <Text style={styles.productTitle}>Oak Flooring</Text>
-            <Text style={styles.productPrice}>$79.99/sqm</Text>
-          </View>
-          <View style={styles.productCard}>
-            <Image source={{uri: 'https://example.com/sofa1.jpg'}} style={styles.productImage} />
-            <Text style={styles.productTitle}>Minimalist Sofa</Text>
-            <Text style={styles.productPrice}>$499.99/piece</Text>
-          </View>
-        </View>
-        
+      </ScrollView>
+
+      <View style={styles.footer}>
         <TouchableOpacity
           style={styles.ctaButton}
           onPress={onStartScan}
@@ -60,33 +79,34 @@ const HomeScreen = ({ onStartScan, onOpenCart }: HomeScreenProps) => {
         >
           <Text style={styles.ctaButtonText}>Start AR Room Scan</Text>
         </TouchableOpacity>
-      </ScrollView>
+      </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
     backgroundColor: theme.background,
+    flex: 1,
   },
   header: {
+    alignItems: 'center',
+    borderBottomColor: theme.border,
+    borderBottomWidth: 1,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.border,
+    paddingHorizontal: theme.spacing,
+    paddingVertical: 12,
   },
   headerText: {
-    fontSize: 24,
-    fontWeight: 'bold',
     color: theme.textPrimary,
     flexShrink: 1,
+    fontSize: 22,
+    fontWeight: '700',
   },
   headerActions: {
-    flexDirection: 'row',
     alignItems: 'center',
+    flexDirection: 'row',
     gap: 8,
   },
   headerAction: {
@@ -96,77 +116,45 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 8,
   },
-  aiCreditsBadge: {
-    backgroundColor: theme.surface,
-    padding: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: theme.border,
+  content: {
+    padding: theme.spacing,
+    paddingBottom: 24,
   },
-  aiCreditsText: {
-    color: theme.textPrimary,
-  },
-  contentContainer: {
-    padding: 16,
-  },
-  categoryPills: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginBottom: 16,
-  },
-  categoryPill: {
-    backgroundColor: theme.surface,
-    padding: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: theme.border,
-    marginRight: 8,
-    marginBottom: 8,
+  kicker: {
     color: theme.textSecondary,
+    fontSize: 13,
+    letterSpacing: 0.4,
+    marginBottom: 4,
+    textTransform: 'uppercase',
   },
-  featuredProductsGrid: {
+  heading: {
+    color: theme.textPrimary,
+    fontSize: 28,
+    fontWeight: '600',
+    marginBottom: 20,
+  },
+  grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
-    marginBottom: 16,
+    marginTop: 20,
   },
-  productCard: {
-    backgroundColor: theme.surface,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: theme.border,
-    padding: 8,
-    marginBottom: 8,
-    // Two columns: 48% + 48% with the remaining 4% as the gutter (handled by
-    // `space-between` on the grid). An extra horizontal margin would push the
-    // second card onto its own row on phones narrower than ~430dp.
-    width: '48%',
-  },
-  productImage: {
-    width: '100%',
-    height: 150,
-    borderRadius: 8,
-    marginBottom: 8,
-  },
-  productTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: theme.textPrimary,
-    marginBottom: 4,
-  },
-  productPrice: {
-    color: theme.textSecondary,
+  footer: {
+    backgroundColor: theme.background,
+    borderTopColor: theme.border,
+    borderTopWidth: 1,
+    padding: theme.spacing,
   },
   ctaButton: {
-    backgroundColor: theme.primary,
-    padding: 16,
-    borderRadius: 12,
     alignItems: 'center',
+    backgroundColor: theme.primary,
+    borderRadius: 16,
+    paddingVertical: 16,
   },
   ctaButtonText: {
-    color: 'white',
-    fontSize: 18,
-    fontWeight: 'bold',
+    color: theme.surface,
+    fontSize: 17,
+    fontWeight: '700',
   },
 });
 
