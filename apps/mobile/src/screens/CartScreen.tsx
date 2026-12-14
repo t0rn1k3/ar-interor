@@ -1,5 +1,5 @@
 import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Image } from 'react-native';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import type { UnitType } from '@ar-interior/shared-types';
 import { theme } from '../theme/theme';
 
@@ -50,7 +50,11 @@ const formatPrice = (cents: number): string => {
   return `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction}`;
 };
 
-const CartScreen: React.FC = () => {
+type CartScreenProps = {
+  onBack: () => void;
+};
+
+const CartScreen = ({ onBack }: CartScreenProps) => {
   const [items, setItems] = useState<CartItem[]>(INITIAL_ITEMS);
 
   const changeQuantity = (id: string, delta: number) => {
@@ -68,6 +72,13 @@ const CartScreen: React.FC = () => {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
+        <TouchableOpacity
+          onPress={onBack}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+        >
+          <Text style={styles.backText}>Back</Text>
+        </TouchableOpacity>
         <Text style={styles.headerText}>Your Cart</Text>
       </View>
 
@@ -132,11 +143,16 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 12,
     padding: 16,
     borderBottomWidth: 1,
     borderBottomColor: theme.border,
+  },
+  backText: {
+    color: theme.primary,
+    fontSize: 16,
+    fontWeight: '600',
   },
   headerText: {
     fontSize: 24,

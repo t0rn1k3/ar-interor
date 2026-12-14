@@ -1,14 +1,27 @@
 import { StyleSheet, View, Text, TouchableOpacity, Image, ScrollView } from 'react-native';
-import React from 'react';
 import { theme } from '../theme/theme';
 
-const HomeScreen: React.FC = () => {
+type HomeScreenProps = {
+  onStartScan: () => void;
+  onOpenCart: () => void;
+};
+
+const HomeScreen = ({ onStartScan, onOpenCart }: HomeScreenProps) => {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.headerText}>AR Interior Design</Text>
-        <View style={styles.aiCreditsBadge}>
-          <Text style={styles.aiCreditsText}>AI Credits: 12</Text>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            onPress={onOpenCart}
+            accessibilityRole="button"
+            accessibilityLabel="Open cart"
+          >
+            <Text style={styles.headerAction}>Cart</Text>
+          </TouchableOpacity>
+          <View style={styles.aiCreditsBadge}>
+            <Text style={styles.aiCreditsText}>AI Credits: 12</Text>
+          </View>
         </View>
       </View>
       
@@ -39,7 +52,12 @@ const HomeScreen: React.FC = () => {
           </View>
         </View>
         
-        <TouchableOpacity style={styles.ctaButton}>
+        <TouchableOpacity
+          style={styles.ctaButton}
+          onPress={onStartScan}
+          accessibilityRole="button"
+          accessibilityLabel="Start AR room scan"
+        >
           <Text style={styles.ctaButtonText}>Start AR Room Scan</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -64,6 +82,19 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: 'bold',
     color: theme.textPrimary,
+    flexShrink: 1,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  headerAction: {
+    color: theme.primary,
+    fontSize: 16,
+    fontWeight: '600',
+    paddingHorizontal: 8,
+    paddingVertical: 8,
   },
   aiCreditsBadge: {
     backgroundColor: theme.surface,
