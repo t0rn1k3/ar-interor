@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import type { UnitType } from '@ar-interior/shared-types';
+import type { Order, UnitType } from '@ar-interior/shared-types';
+import { buildOrder } from '../cart/checkout';
 import { DEFAULT_AI_CREDITS } from '../data/featuredCatalog';
 
 export type CartLine = {
@@ -15,9 +16,11 @@ export type CartLine = {
 type StudioStateValue = {
   credits: number;
   items: readonly CartLine[];
+  lastOrder: Order | null;
   spendCredit: () => boolean;
   addLines: (lines: readonly CartLine[]) => void;
   changeQuantity: (id: string, delta: number) => void;
+  placeOrder: () => Order | null;
 };
 
 const StudioStateContext = createContext<StudioStateValue | null>(null);
@@ -25,6 +28,7 @@ const StudioStateContext = createContext<StudioStateValue | null>(null);
 export const StudioStateProvider = ({ children }: { children: ReactNode }) => {
   const [credits, setCredits] = useState(DEFAULT_AI_CREDITS);
   const [items, setItems] = useState<CartLine[]>([]);
+  const [lastOrder, setLastOrder] = useState<Order | null>(null);
 
   const spendCredit = (): boolean => {
     if (credits < 1) {
@@ -55,8 +59,20 @@ export const StudioStateProvider = ({ children }: { children: ReactNode }) => {
     );
   };
 
+  const placeOrder = (): Order | null => {
+    if (items.length === 0) {
+      return null;
+    }
+    const order = buildOrder(items);
+    setItems([]);
+    setLastOrder(order);
+    return order;
+  };
+
   return (
-    <StudioStateContext.Provider value={{ credits, items, spendCredit, addLines, changeQuantity }}>
+    <StudioStateContext.Provider
+      value={{ credits, items, lastOrder, spendCredit, addLines, changeQuantity, placeOrder }}
+    >
       {children}
     </StudioStateContext.Provider>
   );

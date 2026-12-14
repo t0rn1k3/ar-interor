@@ -1,31 +1,16 @@
 import { StyleSheet, View, Text, TouchableOpacity, ScrollView } from 'react-native';
+import type { OrderItem } from '@ar-interior/shared-types';
+import { billedQuantity, formatPrice, lineTotalCents, WASTE_MARGIN_PERCENT } from '../cart/pricing';
 import { theme } from '../theme/theme';
-import { useStudioState, type CartLine } from '../state/StudioState';
-
-/** Extra material billed for per-sqm products (wallpaper, flooring) to cover cutting waste. */
-const WASTE_MARGIN_PERCENT = 10;
-
-/** Quantity actually charged: sqm products include the waste margin. */
-const billedQuantity = (item: CartLine): number =>
-  item.unitType === 'sqm'
-    ? (item.quantity * (100 + WASTE_MARGIN_PERCENT)) / 100
-    : item.quantity;
-
-/** Line total in integer cents, so sums never pick up floating-point drift. */
-const lineTotalCents = (item: CartLine): number =>
-  Math.round(Math.round(item.unitPrice * 100) * billedQuantity(item));
-
-const formatPrice = (cents: number): string => {
-  const [whole, fraction] = (cents / 100).toFixed(2).split('.');
-  return `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction}`;
-};
+import { useStudioState } from '../state/StudioState';
 
 type CartScreenProps = {
   onBack: () => void;
+  onContinueShopping: () => void;
 };
 
-const CartScreen = ({ onBack }: CartScreenProps) => {
-  const { items, changeQuantity } = useStudioState();
+const CartScreen = ({ onBack, onContinueShopping }: CartScreenProps) => {
+  const { items, changeQuantity, lastOrder, placeOrder } = useStudioState();
 
   const totalCents = items.reduce((sum, item) => sum + lineTotalCents(item), 0);
 
@@ -43,8 +28,33 @@ const CartScreen = ({ onBack }: CartScreenProps) => {
       </View>
 
       <ScrollView contentContainerStyle={styles.contentContainer}>
-        {items.length === 0 ? (
+        {items.length === 0 && lastOrder === null ? (
           <Text style={styles.emptyText}>Your cart is empty.</Text>
+        ) : null}
+        {items.length === 0 && lastOrder !== null ? (
+          <View style={styles.receipt}>
+            <Text style={styles.receiptTitle}>Order placed</Text>
+            <Text style={styles.receiptStatus}>Status: Pending</Text>
+            {lastOrder.items.map((item) => (
+              <View key={item.product_id} style={styles.receiptLine}>
+                <Text style={styles.cartItemTitle}>{item.title}</Text>
+                <Text style={styles.receiptMeta}>{formatOrderQuantity(item)}</Text>
+                <Text style={styles.lineTotal}>{formatPrice(orderLineCents(item))}</Text>
+              </View>
+            ))}
+            <Text style={styles.totalPriceText}>
+              Total:{' '}
+              {formatPrice(lastOrder.items.reduce((sum, item) => sum + orderLineCents(item), 0))}
+            </Text>
+            <TouchableOpacity
+              style={[styles.checkoutButton, styles.receiptButton]}
+              onPress={onContinueShopping}
+              accessibilityRole="button"
+              accessibilityLabel="Continue shopping"
+            >
+              <Text style={styles.checkoutButtonText}>Continue shopping</Text>
+            </TouchableOpacity>
+          </View>
         ) : null}
         {items.map((item) => (
           <View key={item.id} style={styles.cartItem}>
@@ -92,7 +102,12 @@ const CartScreen = ({ onBack }: CartScreenProps) => {
             <View style={styles.totalPrice}>
               <Text style={styles.totalPriceText}>Total: {formatPrice(totalCents)}</Text>
             </View>
-            <TouchableOpacity style={styles.checkoutButton}>
+            <TouchableOpacity
+              style={styles.checkoutButton}
+              onPress={placeOrder}
+              accessibilityRole="button"
+              accessibilityLabel={`Checkout ${formatPrice(totalCents)}`}
+            >
               <Text style={styles.checkoutButtonText}>Checkout</Text>
             </TouchableOpacity>
           </>
@@ -132,6 +147,34 @@ const styles = StyleSheet.create({
     color: theme.textSecondary,
     fontSize: 16,
     marginBottom: 16,
+  },
+  receipt: {
+    backgroundColor: theme.surface,
+    borderColor: theme.border,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 16,
+  },
+  receiptTitle: {
+    color: theme.textPrimary,
+    fontSize: 22,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  receiptStatus: {
+    color: theme.primary,
+    fontSize: 15,
+    fontWeight: '700',
+    marginBottom: 16,
+  },
+  receiptLine: {
+    borderTopColor: theme.border,
+    borderTopWidth: 1,
+    paddingVertical: 10,
+  },
+  receiptMeta: {
+    color: theme.textSecondary,
+    marginTop: 2,
   },
   cartItem: {
     flexDirection: 'row',
@@ -215,11 +258,22 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
   },
+  receiptButton: {
+    marginTop: 16,
+  },
   checkoutButtonText: {
     color: 'white',
     fontSize: 18,
     fontWeight: 'bold',
   },
 });
+
+const formatOrderQuantity = (item: OrderItem): string =>
+  item.unit_type === 'sqm'
+    ? `${item.quantity.toFixed(1)} sqm billed`
+    : `${item.quantity} ${item.unit_type}`;
+
+const orderLineCents = (item: OrderItem): number =>
+  Math.round(Math.round(item.unit_price * 100) * item.quantity);
 
 export default CartScreen;
