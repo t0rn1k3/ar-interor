@@ -1,7 +1,14 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
-import type { Order, UnitType } from '@ar-interior/shared-types';
-import { buildOrder } from '../cart/checkout';
-import { DEFAULT_AI_CREDITS } from '../data/featuredCatalog';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react';
+import type { AIBundle, DesignStyle, Order, UnitType } from '@ar-interior/shared-types';
+import type { Catalog } from '../data/featuredCatalog';
+import { studioBackend } from '../services/studioBackend';
 
 export type CartLine = {
   id: string;
@@ -13,29 +20,72 @@ export type CartLine = {
   quantity: number;
 };
 
+export type CatalogState =
+  | { status: 'loading' }
+  | { status: 'ready'; catalog: Catalog }
+  | { status: 'error'; message: string };
+
 type StudioStateValue = {
-  credits: number;
+  catalogState: CatalogState;
+  /** Ready catalog, or an empty one while loading or after an error. */
+  catalog: Catalog;
+  reloadCatalog: () => void;
+  /** `null` until the balance has been loaded. */
+  credits: number | null;
   items: readonly CartLine[];
   lastOrder: Order | null;
-  spendCredit: () => boolean;
+  /** Spends one credit. Rejects with a user-facing message when no credit was spent. */
+  generateBundle: (style: DesignStyle) => Promise<AIBundle>;
   addLines: (lines: readonly CartLine[]) => void;
   changeQuantity: (id: string, delta: number) => void;
-  placeOrder: () => Order | null;
+  /** Resolves to `null` when the cart is empty; rejects with a user-facing message on failure. */
+  placeOrder: () => Promise<Order | null>;
 };
+
+const EMPTY_CATALOG: Catalog = { categories: [], listings: [] };
+
+const messageOf = (error: unknown, fallback: string): string =>
+  error instanceof Error && error.message !== '' ? error.message : fallback;
 
 const StudioStateContext = createContext<StudioStateValue | null>(null);
 
 export const StudioStateProvider = ({ children }: { children: ReactNode }) => {
-  const [credits, setCredits] = useState(DEFAULT_AI_CREDITS);
+  const [catalogState, setCatalogState] = useState<CatalogState>({ status: 'loading' });
+  const [credits, setCredits] = useState<number | null>(null);
   const [items, setItems] = useState<CartLine[]>([]);
   const [lastOrder, setLastOrder] = useState<Order | null>(null);
 
-  const spendCredit = (): boolean => {
-    if (credits < 1) {
-      return false;
+  const reloadCatalog = useCallback(() => {
+    setCatalogState({ status: 'loading' });
+    studioBackend
+      .loadCatalog()
+      .then((catalog) => setCatalogState({ status: 'ready', catalog }))
+      .catch((error: unknown) =>
+        setCatalogState({ status: 'error', message: messageOf(error, 'Could not load the catalog.') }),
+      );
+  }, []);
+
+  const refreshCredits = useCallback(() => {
+    studioBackend
+      .loadCredits()
+      .then(setCredits)
+      .catch((error: unknown) => console.warn(messageOf(error, 'Could not load AI credits.')));
+  }, []);
+
+  useEffect(() => {
+    reloadCatalog();
+    refreshCredits();
+  }, [reloadCatalog, refreshCredits]);
+
+  const generateBundle = async (style: DesignStyle): Promise<AIBundle> => {
+    try {
+      const result = await studioBackend.generateBundle(style);
+      setCredits(result.ai_credits);
+      return result.bundle;
+    } catch (error) {
+      refreshCredits();
+      throw new Error(messageOf(error, 'Could not generate a bundle.'));
     }
-    setCredits((current) => Math.max(0, current - 1));
-    return true;
   };
 
   const addLines = (lines: readonly CartLine[]) => {
@@ -59,19 +109,36 @@ export const StudioStateProvider = ({ children }: { children: ReactNode }) => {
     );
   };
 
-  const placeOrder = (): Order | null => {
+  const placeOrder = async (): Promise<Order | null> => {
     if (items.length === 0) {
       return null;
     }
-    const order = buildOrder(items);
-    setItems([]);
-    setLastOrder(order);
-    return order;
+    try {
+      const order = await studioBackend.submitOrder(items);
+      setItems([]);
+      setLastOrder(order);
+      return order;
+    } catch (error) {
+      throw new Error(messageOf(error, 'Could not place the order.'));
+    }
   };
+
+  const catalog = catalogState.status === 'ready' ? catalogState.catalog : EMPTY_CATALOG;
 
   return (
     <StudioStateContext.Provider
-      value={{ credits, items, lastOrder, spendCredit, addLines, changeQuantity, placeOrder }}
+      value={{
+        catalogState,
+        catalog,
+        reloadCatalog,
+        credits,
+        items,
+        lastOrder,
+        generateBundle,
+        addLines,
+        changeQuantity,
+        placeOrder,
+      }}
     >
       {children}
     </StudioStateContext.Provider>

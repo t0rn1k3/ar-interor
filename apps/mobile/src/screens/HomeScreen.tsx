@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import CategoryPills, { type CategoryFilter } from '../components/CategoryPills';
 import CreditsBadge from '../components/CreditsBadge';
 import ProductCard from '../components/ProductCard';
-import { FEATURED_CATEGORIES, FEATURED_LISTINGS } from '../data/featuredCatalog';
 import { useStudioState } from '../state/StudioState';
 import { theme } from '../theme/theme';
 
@@ -13,19 +12,19 @@ type HomeScreenProps = {
 };
 
 const HomeScreen = ({ onStartScan, onOpenCart }: HomeScreenProps) => {
-  const { credits } = useStudioState();
+  const { credits, catalog, catalogState, reloadCatalog } = useStudioState();
   const [filter, setFilter] = useState<CategoryFilter>('all');
 
   const listings = useMemo(
     () =>
-      FEATURED_LISTINGS.filter((listing) => {
+      catalog.listings.filter((listing) => {
         if (filter === 'all') {
           return true;
         }
-        const category = FEATURED_CATEGORIES.find((item) => item.slug === filter);
+        const category = catalog.categories.find((item) => item.slug === filter);
         return category !== undefined && listing.product.category_id === category.id;
       }),
-    [filter],
+    [catalog, filter],
   );
 
   return (
@@ -48,10 +47,25 @@ const HomeScreen = ({ onStartScan, onOpenCart }: HomeScreenProps) => {
         <Text style={styles.kicker}>Scandinavian collection</Text>
         <Text style={styles.heading}>Pieces for a quiet room</Text>
         <CategoryPills
-          categories={FEATURED_CATEGORIES}
+          categories={catalog.categories}
           selected={filter}
           onSelect={setFilter}
         />
+        {catalogState.status === 'loading' ? (
+          <ActivityIndicator style={styles.status} color={theme.primary} />
+        ) : null}
+        {catalogState.status === 'error' ? (
+          <View style={styles.status}>
+            <Text style={styles.statusText}>{catalogState.message}</Text>
+            <TouchableOpacity
+              onPress={reloadCatalog}
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading the catalog"
+            >
+              <Text style={styles.headerAction}>Try again</Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
         <View style={styles.grid}>
           {listings.map((listing) => (
             <ProductCard
@@ -125,6 +139,16 @@ const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: '600',
     marginBottom: 20,
+  },
+  status: {
+    alignItems: 'center',
+    marginTop: 24,
+  },
+  statusText: {
+    color: theme.textSecondary,
+    fontSize: 15,
+    marginBottom: 4,
+    textAlign: 'center',
   },
   grid: {
     flexDirection: 'row',

@@ -1,7 +1,7 @@
-import type { AIBundle } from '@ar-interior/shared-types';
+import type { AIBundle, DesignStyle } from '@ar-interior/shared-types';
 import { FEATURED_LISTINGS, type FeaturedListing } from './featuredCatalog';
 
-export type DesignStyle = 'scandinavian' | 'japandi' | 'minimalist';
+export type { DesignStyle };
 
 export const DESIGN_STYLES: readonly { id: DesignStyle; label: string }[] = [
   { id: 'scandinavian', label: 'Scandinavian' },
@@ -67,8 +67,11 @@ export const AI_BUNDLES: Record<DesignStyle, AIBundle> = {
   ),
 };
 
-export const listingsForBundle = (bundleItem: AIBundle): FeaturedListing[] =>
+export const listingsForBundle = (
+  bundleItem: AIBundle,
+  listings: readonly FeaturedListing[],
+): FeaturedListing[] =>
   bundleItem.product_ids.flatMap((productId) => {
-    const found = FEATURED_LISTINGS.find((item) => item.product.id === productId);
+    const found = listings.find((item) => item.product.id === productId);
     return found === undefined ? [] : [found];
   });

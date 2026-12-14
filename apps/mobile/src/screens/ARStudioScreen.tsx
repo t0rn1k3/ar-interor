@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import CameraViewport from '../components/ar/CameraViewport';
 import FurnitureControls from '../components/ar/FurnitureControls';
 import StudioToolbar, { type StudioMode } from '../components/ar/StudioToolbar';
 import SurfaceCalculator from '../components/ar/SurfaceCalculator';
-import { FEATURED_CATEGORIES, FEATURED_LISTINGS, type FeaturedListing } from '../data/featuredCatalog';
+import { useStudioState } from '../state/StudioState';
 import { theme } from '../theme/theme';
 
 type ARStudioScreenProps = {
@@ -13,30 +13,30 @@ type ARStudioScreenProps = {
   onOpenAIRedesign: () => void;
 };
 
-const surfaceCategoryIds = new Set(
-  FEATURED_CATEGORIES.filter((category) => category.slug === 'wallpaper' || category.slug === 'flooring').map(
-    (category) => category.id,
-  ),
-);
-
-const FURNITURE: readonly FeaturedListing[] = FEATURED_LISTINGS.filter(
-  (item) => item.product.unit_type === 'piece',
-);
-
-const SURFACES: readonly FeaturedListing[] = FEATURED_LISTINGS.filter((item) =>
-  surfaceCategoryIds.has(item.product.category_id),
-);
-
 const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreenProps) => {
+  const { catalog } = useStudioState();
   const [mode, setMode] = useState<StudioMode>('furniture');
-  const [furnitureId, setFurnitureId] = useState(FURNITURE[0]?.product.id ?? '');
+  const [furnitureId, setFurnitureId] = useState('');
   const [scale, setScale] = useState(1);
   const [rotation, setRotation] = useState(0);
-  const [surfaceId, setSurfaceId] = useState(SURFACES[0]?.product.id ?? '');
+  const [surfaceId, setSurfaceId] = useState('');
   const [measuredSqm, setMeasuredSqm] = useState('12');
 
-  const placed = FURNITURE.find((item) => item.product.id === furnitureId);
-  const surface = SURFACES.find((item) => item.product.id === surfaceId);
+  const { furniture, surfaces } = useMemo(() => {
+    const surfaceCategoryIds = new Set(
+      catalog.categories
+        .filter((category) => category.slug === 'wallpaper' || category.slug === 'flooring')
+        .map((category) => category.id),
+    );
+    return {
+      furniture: catalog.listings.filter((item) => item.product.unit_type === 'piece'),
+      surfaces: catalog.listings.filter((item) => surfaceCategoryIds.has(item.product.category_id)),
+    };
+  }, [catalog]);
+
+  // Falls back to the first item so a selection exists as soon as the catalog arrives.
+  const placed = furniture.find((item) => item.product.id === furnitureId) ?? furniture[0];
+  const surface = surfaces.find((item) => item.product.id === surfaceId) ?? surfaces[0];
 
   return (
     <View style={styles.container}>
@@ -90,8 +90,8 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
       <View style={styles.dock}>
         {mode === 'furniture' ? (
           <FurnitureControls
-            listings={FURNITURE}
-            selectedId={furnitureId}
+            listings={furniture}
+            selectedId={placed?.product.id ?? ''}
             scale={scale}
             rotation={rotation}
             onSelect={setFurnitureId}
@@ -100,8 +100,8 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
           />
         ) : (
           <SurfaceCalculator
-            listings={SURFACES}
-            selectedId={surfaceId}
+            listings={surfaces}
+            selectedId={surface?.product.id ?? ''}
             measuredSqm={measuredSqm}
             onSelect={setSurfaceId}
             onChangeMeasuredSqm={setMeasuredSqm}

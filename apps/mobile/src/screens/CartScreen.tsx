@@ -1,4 +1,12 @@
-import { StyleSheet, View, Text, TouchableOpacity, ScrollView } from 'react-native';
+import { useState } from 'react';
+import {
+  ActivityIndicator,
+  StyleSheet,
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+} from 'react-native';
 import type { OrderItem } from '@ar-interior/shared-types';
 import { billedQuantity, formatPrice, lineTotalCents, WASTE_MARGIN_PERCENT } from '../cart/pricing';
 import { theme } from '../theme/theme';
@@ -11,8 +19,25 @@ type CartScreenProps = {
 
 const CartScreen = ({ onBack, onContinueShopping }: CartScreenProps) => {
   const { items, changeQuantity, lastOrder, placeOrder } = useStudioState();
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const totalCents = items.reduce((sum, item) => sum + lineTotalCents(item), 0);
+
+  const checkout = async () => {
+    if (submitting) {
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      await placeOrder();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not place the order.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -103,13 +128,20 @@ const CartScreen = ({ onBack, onContinueShopping }: CartScreenProps) => {
               <Text style={styles.totalPriceText}>Total: {formatPrice(totalCents)}</Text>
             </View>
             <TouchableOpacity
-              style={styles.checkoutButton}
-              onPress={placeOrder}
+              style={[styles.checkoutButton, submitting && styles.checkoutButtonDisabled]}
+              onPress={checkout}
+              disabled={submitting}
               accessibilityRole="button"
               accessibilityLabel={`Checkout ${formatPrice(totalCents)}`}
+              accessibilityState={{ busy: submitting, disabled: submitting }}
             >
-              <Text style={styles.checkoutButtonText}>Checkout</Text>
+              {submitting ? (
+                <ActivityIndicator color="white" />
+              ) : (
+                <Text style={styles.checkoutButtonText}>Checkout</Text>
+              )}
             </TouchableOpacity>
+            {error !== null ? <Text style={styles.errorText}>{error}</Text> : null}
           </>
         ) : null}
       </ScrollView>
@@ -257,6 +289,15 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 12,
     alignItems: 'center',
+  },
+  checkoutButtonDisabled: {
+    opacity: 0.6,
+  },
+  errorText: {
+    color: theme.textSecondary,
+    fontSize: 14,
+    marginTop: 12,
+    textAlign: 'center',
   },
   receiptButton: {
     marginTop: 16,

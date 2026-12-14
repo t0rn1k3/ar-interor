@@ -2,7 +2,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { theme } from '../theme/theme';
 
 type CreditsBadgeProps = {
-  credits: number;
+  /** `null` while the balance is loading. */
+  credits: number | null;
 };
 
 const CreditsBadge = ({ credits }: CreditsBadgeProps) => {
@@ -10,9 +11,9 @@ const CreditsBadge = ({ credits }: CreditsBadgeProps) => {
     <View
       style={styles.badge}
       accessibilityRole="text"
-      accessibilityLabel={`${credits} AI credits`}
+      accessibilityLabel={credits === null ? 'AI credits loading' : `${credits} AI credits`}
     >
-      <Text style={styles.count}>{credits}</Text>
+      <Text style={styles.count}>{credits ?? '–'}</Text>
       <Text style={styles.label}>AI credits</Text>
     </View>
   );

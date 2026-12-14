@@ -1,12 +1,7 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type { AIBundle } from '@ar-interior/shared-types';
-import {
-  AI_BUNDLES,
-  DESIGN_STYLES,
-  listingsForBundle,
-  type DesignStyle,
-} from '../data/aiBundles';
+import { DESIGN_STYLES, listingsForBundle, type DesignStyle } from '../data/aiBundles';
 import { useStudioState, type CartLine } from '../state/StudioState';
 import { theme } from '../theme/theme';
 
@@ -15,21 +10,36 @@ type AIDesignerBottomSheetProps = {
 };
 
 const AIDesignerBottomSheet = ({ onAddedToCart }: AIDesignerBottomSheetProps) => {
-  const { credits, spendCredit, addLines } = useStudioState();
+  const { credits, catalog, generateBundle, addLines } = useStudioState();
   const [style, setStyle] = useState<DesignStyle>('scandinavian');
   const [generated, setGenerated] = useState<Partial<Record<DesignStyle, AIBundle>>>({});
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const bundle = generated[style];
-  const listings = bundle === undefined ? [] : listingsForBundle(bundle);
+  const listings = bundle === undefined ? [] : listingsForBundle(bundle, catalog.listings);
+  const outOfCredits = credits !== null && credits < 1;
 
-  const generate = () => {
-    if (generated[style] !== undefined) {
+  const selectStyle = (next: DesignStyle) => {
+    setStyle(next);
+    setError(null);
+  };
+
+  const generate = async () => {
+    if (generated[style] !== undefined || pending) {
       return;
     }
-    if (!spendCredit()) {
-      return;
+    const requested = style;
+    setPending(true);
+    setError(null);
+    try {
+      const result = await generateBundle(requested);
+      setGenerated((current) => ({ ...current, [requested]: result }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not generate a bundle.');
+    } finally {
+      setPending(false);
     }
-    setGenerated((current) => ({ ...current, [style]: AI_BUNDLES[style] }));
   };
 
   const addAll = () => {
@@ -47,7 +57,9 @@ const AIDesignerBottomSheet = ({ onAddedToCart }: AIDesignerBottomSheetProps) =>
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
-      <Text style={styles.credits}>{credits} AI credits left</Text>
+      <Text style={styles.credits}>
+        {credits === null ? 'Loading AI credits…' : `${credits} AI credits left`}
+      </Text>
       <Text style={styles.label}>Choose a style</Text>
       <View style={styles.stylesRow}>
         {DESIGN_STYLES.map((option) => {
@@ -56,7 +68,7 @@ const AIDesignerBottomSheet = ({ onAddedToCart }: AIDesignerBottomSheetProps) =>
             <TouchableOpacity
               key={option.id}
               style={[styles.styleOption, selected && styles.styleOptionSelected]}
-              onPress={() => setStyle(option.id)}
+              onPress={() => selectStyle(option.id)}
               accessibilityRole="button"
               accessibilityState={{ selected }}
               accessibilityLabel={option.label}
@@ -70,17 +82,28 @@ const AIDesignerBottomSheet = ({ onAddedToCart }: AIDesignerBottomSheetProps) =>
       </View>
 
       {bundle === undefined ? (
-        <TouchableOpacity
-          style={[styles.primaryButton, credits < 1 && styles.primaryButtonDisabled]}
-          onPress={generate}
-          disabled={credits < 1}
-          accessibilityRole="button"
-          accessibilityLabel="Spend 1 AI credit"
-        >
-          <Text style={styles.primaryButtonText}>
-            {credits < 1 ? 'No AI credits left' : 'Spend 1 AI credit'}
-          </Text>
-        </TouchableOpacity>
+        <>
+          <TouchableOpacity
+            style={[
+              styles.primaryButton,
+              (outOfCredits || pending) && styles.primaryButtonDisabled,
+            ]}
+            onPress={generate}
+            disabled={outOfCredits || pending}
+            accessibilityRole="button"
+            accessibilityLabel="Spend 1 AI credit"
+            accessibilityState={{ busy: pending, disabled: outOfCredits || pending }}
+          >
+            {pending ? (
+              <ActivityIndicator color={theme.surface} />
+            ) : (
+              <Text style={styles.primaryButtonText}>
+                {outOfCredits ? 'No AI credits left' : 'Spend 1 AI credit'}
+              </Text>
+            )}
+          </TouchableOpacity>
+          {error !== null ? <Text style={styles.error}>{error}</Text> : null}
+        </>
       ) : (
         <View style={styles.bundle}>
           <Text style={styles.bundleTitle}>{bundle.title}</Text>
@@ -158,6 +181,12 @@ const styles = StyleSheet.create({
     color: theme.surface,
     fontSize: 16,
     fontWeight: '700',
+  },
+  error: {
+    color: theme.textSecondary,
+    fontSize: 14,
+    marginTop: 10,
+    textAlign: 'center',
   },
   bundle: {
     backgroundColor: theme.background,

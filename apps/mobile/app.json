@@ -31,7 +31,8 @@
           "cameraPermission": "Allow AR Interior to use the camera to scan your room.",
           "recordAudioAndroid": false
         }
-      ]
+      ],
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true

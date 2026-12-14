@@ -34,7 +34,6 @@ const listing = (
   price: number,
   unitType: Product['unit_type'],
   size: DimensionsCm,
-  swatch: string,
 ): FeaturedListing => {
   const categoryId = FEATURED_CATEGORIES.find((item) => item.slug === categorySlug)?.id;
   if (categoryId === undefined) {
@@ -42,7 +41,7 @@ const listing = (
   }
 
   return {
-    swatch,
+    swatch: swatchForCategory(categorySlug),
     product: {
       id,
       category_id: categoryId,
@@ -68,6 +67,21 @@ export interface FeaturedListing {
   swatch: string;
 }
 
+export interface Catalog {
+  categories: readonly Category[];
+  listings: readonly FeaturedListing[];
+}
+
+const CATEGORY_SWATCHES: Record<CategorySlug, string> = {
+  wallpaper: '#8FA396',
+  flooring: '#C4A574',
+  sofa: '#E4DDD4',
+  lighting: '#F3E6C4',
+  decor: '#D9CFC4',
+};
+
+export const swatchForCategory = (slug: CategorySlug): string => CATEGORY_SWATCHES[slug];
+
 /** Same five Scandinavian products, titles, and prices as backend/supabase/seed.sql. */
 export const FEATURED_LISTINGS: readonly FeaturedListing[] = [
   listing(
@@ -78,7 +92,6 @@ export const FEATURED_LISTINGS: readonly FeaturedListing[] = [
     25.99,
     'sqm',
     dimensions(100, 100, 0),
-    '#8FA396',
   ),
   listing(
     '22222222-2222-4222-8222-222222222202',
@@ -88,7 +101,6 @@ export const FEATURED_LISTINGS: readonly FeaturedListing[] = [
     79.99,
     'sqm',
     dimensions(100, 100, 0),
-    '#C4A574',
   ),
   listing(
     '22222222-2222-4222-8222-222222222203',
@@ -98,7 +110,6 @@ export const FEATURED_LISTINGS: readonly FeaturedListing[] = [
     399.99,
     'piece',
     dimensions(180, 80, 80),
-    '#E4DDD4',
   ),
   listing(
     '22222222-2222-4222-8222-222222222204',
@@ -108,7 +119,6 @@ export const FEATURED_LISTINGS: readonly FeaturedListing[] = [
     99.99,
     'piece',
     dimensions(30, 100, 30),
-    '#F3E6C4',
   ),
   listing(
     '22222222-2222-4222-8222-222222222205',
@@ -118,6 +128,11 @@ export const FEATURED_LISTINGS: readonly FeaturedListing[] = [
     149.99,
     'sqm',
     dimensions(150, 150, 0),
-    '#D9CFC4',
   ),
 ];
+
+/** Used when Supabase is not configured. */
+export const LOCAL_CATALOG: Catalog = {
+  categories: FEATURED_CATEGORIES,
+  listings: FEATURED_LISTINGS,
+};

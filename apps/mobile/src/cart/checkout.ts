@@ -5,25 +5,27 @@ import { billedQuantity, lineTotalCents } from './pricing';
 /** Local checkout has no signed-in account yet. Orders stay on the device. */
 const LOCAL_CHECKOUT_USER_ID = '00000000-0000-4000-8000-000000000001';
 
-export const buildOrder = (items: readonly CartLine[]): Order => {
-  const orderItems: OrderItem[] = items.map((item) => ({
+/** Order lines with sqm quantities already including the waste margin. */
+export const buildOrderItems = (items: readonly CartLine[]): OrderItem[] =>
+  items.map((item) => ({
     product_id: item.id,
     title: item.title,
     unit_type: item.unitType,
     quantity: billedQuantity(item),
     unit_price: item.unitPrice,
   }));
-  const totalCents = items.reduce((sum, item) => sum + lineTotalCents(item), 0);
 
-  return {
-    id: createOrderId(),
-    user_id: LOCAL_CHECKOUT_USER_ID,
-    items: orderItems,
-    total_amount: totalCents / 100,
-    status: 'pending',
-    created_at: new Date().toISOString(),
-  };
-};
+export const orderTotalAmount = (items: readonly CartLine[]): number =>
+  items.reduce((sum, item) => sum + lineTotalCents(item), 0) / 100;
+
+export const buildOrder = (items: readonly CartLine[]): Order => ({
+  id: createOrderId(),
+  user_id: LOCAL_CHECKOUT_USER_ID,
+  items: buildOrderItems(items),
+  total_amount: orderTotalAmount(items),
+  status: 'pending',
+  created_at: new Date().toISOString(),
+});
 
 const createOrderId = (): string =>
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
