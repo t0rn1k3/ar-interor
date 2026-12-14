@@ -105,8 +105,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.border,
     padding: 8,
-    marginRight: 8,
     marginBottom: 8,
+    // Two columns: 48% + 48% with the remaining 4% as the gutter (handled by
+    // `space-between` on the grid). An extra horizontal margin would push the
+    // second card onto its own row on phones narrower than ~430dp.
     width: '48%',
   },
   productImage: {

@@ -1,5 +1,3 @@
-import { StyleSheet, View } from 'react-native';
-
 export const theme = {
   background: '#F8F7F4',
   surface: '#FFFFFF',
@@ -9,6 +7,6 @@ export const theme = {
   textSecondary: '#6E6D6A',
   borderRadius: 12,
   spacing: 16,
-};
+} as const;
 
 export default theme;

@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { COLORS, SPACING, RADIUS, SHADOWS } from '../theme';
 
 interface CardProps {
@@ -12,11 +12,7 @@ const Card: React.FC<CardProps> = ({ children, variant = 'default' }) => {
     <View
       style={[
         styles.cardContainer,
-        variant === 'elevated' ? SHADOWS.medium : null,
-        {
-          borderRadius: RADIUS.default,
-          padding: SPACING.md,
-        },
+        variant === 'elevated' ? styles.elevated : styles.bordered,
       ]}
     >
       {children}
@@ -28,7 +24,15 @@ const styles = StyleSheet.create({
   cardContainer: {
     backgroundColor: COLORS.surface,
     borderColor: COLORS.surfaceBorder,
-    borderWidth: variant === 'default' ? 1 : 0,
+    borderRadius: RADIUS.default,
+    padding: SPACING.md,
+  },
+  bordered: {
+    borderWidth: 1,
+  },
+  elevated: {
+    borderWidth: 0,
+    ...SHADOWS.medium,
   },
 });
 

@@ -1,53 +1,122 @@
 import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Image } from 'react-native';
-import React from 'react';
+import React, { useState } from 'react';
+import type { UnitType } from '@ar-interior/shared-types';
 import { theme } from '../theme/theme';
 
+/** Extra material billed for per-sqm products (wallpaper, flooring) to cover cutting waste. */
+const WASTE_MARGIN_PERCENT = 10;
+
+interface CartItem {
+  id: string;
+  title: string;
+  imageUrl: string;
+  unitPrice: number;
+  unitType: UnitType;
+  /** Pieces, or measured square meters for `sqm` products (before waste margin). */
+  quantity: number;
+}
+
+const INITIAL_ITEMS: CartItem[] = [
+  {
+    id: 'wallpaper-1',
+    title: 'Scandinavian Wallpaper',
+    imageUrl: 'https://example.com/wallpaper1.jpg',
+    unitPrice: 19.99,
+    unitType: 'sqm',
+    quantity: 10,
+  },
+  {
+    id: 'sofa-1',
+    title: 'Minimalist Sofa',
+    imageUrl: 'https://example.com/sofa1.jpg',
+    unitPrice: 499.99,
+    unitType: 'piece',
+    quantity: 1,
+  },
+];
+
+/** Quantity actually charged: sqm products include the waste margin. */
+const billedQuantity = (item: CartItem): number =>
+  item.unitType === 'sqm'
+    ? (item.quantity * (100 + WASTE_MARGIN_PERCENT)) / 100
+    : item.quantity;
+
+/** Line total in integer cents, so sums never pick up floating-point drift. */
+const lineTotalCents = (item: CartItem): number =>
+  Math.round(Math.round(item.unitPrice * 100) * billedQuantity(item));
+
+const formatPrice = (cents: number): string => {
+  const [whole, fraction] = (cents / 100).toFixed(2).split('.');
+  return `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction}`;
+};
+
 const CartScreen: React.FC = () => {
+  const [items, setItems] = useState<CartItem[]>(INITIAL_ITEMS);
+
+  const changeQuantity = (id: string, delta: number) => {
+    setItems((current) =>
+      current.map((item) =>
+        item.id === id
+          ? { ...item, quantity: Math.max(1, item.quantity + delta) }
+          : item
+      )
+    );
+  };
+
+  const totalCents = items.reduce((sum, item) => sum + lineTotalCents(item), 0);
+
   return (
     <View style={styles.container}>
       <View style={styles.header}>
         <Text style={styles.headerText}>Your Cart</Text>
       </View>
-      
+
       <ScrollView contentContainerStyle={styles.contentContainer}>
-        <View style={styles.cartItem}>
-          <Image source={{uri: 'https://example.com/wallpaper1.jpg'}} style={styles.cartItemImage} />
-          <View style={styles.cartItemDetails}>
-            <Text style={styles.cartItemTitle}>Scandinavian Wallpaper</Text>
-            <Text style={styles.cartItemPrice}>$19.99/sqm</Text>
-            <View style={styles.quantitySelector}>
-              <TouchableOpacity style={styles.quantityButton}>
-                <Text style={styles.quantityButtonText}>-</Text>
-              </TouchableOpacity>
-              <Text style={styles.quantityText}>10 sqm</Text>
-              <TouchableOpacity style={styles.quantityButton}>
-                <Text style={styles.quantityButtonText}>+</Text>
-              </TouchableOpacity>
+        {items.map((item) => (
+          <View key={item.id} style={styles.cartItem}>
+            <Image source={{ uri: item.imageUrl }} style={styles.cartItemImage} />
+            <View style={styles.cartItemDetails}>
+              <Text style={styles.cartItemTitle}>{item.title}</Text>
+              <Text style={styles.cartItemPrice}>
+                {formatPrice(Math.round(item.unitPrice * 100))}/{item.unitType}
+              </Text>
+              <View style={styles.quantitySelector}>
+                <TouchableOpacity
+                  style={[
+                    styles.quantityButton,
+                    item.quantity <= 1 && styles.quantityButtonDisabled,
+                  ]}
+                  onPress={() => changeQuantity(item.id, -1)}
+                  disabled={item.quantity <= 1}
+                  accessibilityLabel={`Decrease ${item.title} quantity`}
+                >
+                  <Text style={styles.quantityButtonText}>-</Text>
+                </TouchableOpacity>
+                <Text style={styles.quantityText}>
+                  {item.quantity} {item.unitType}
+                </Text>
+                <TouchableOpacity
+                  style={styles.quantityButton}
+                  onPress={() => changeQuantity(item.id, 1)}
+                  accessibilityLabel={`Increase ${item.title} quantity`}
+                >
+                  <Text style={styles.quantityButtonText}>+</Text>
+                </TouchableOpacity>
+              </View>
+              {item.unitType === 'sqm' && (
+                <Text style={styles.wasteNote}>
+                  +{WASTE_MARGIN_PERCENT}% waste margin: {billedQuantity(item).toFixed(1)} sqm billed
+                </Text>
+              )}
+              <Text style={styles.lineTotal}>{formatPrice(lineTotalCents(item))}</Text>
             </View>
           </View>
-        </View>
-        
-        <View style={styles.cartItem}>
-          <Image source={{uri: 'https://example.com/sofa1.jpg'}} style={styles.cartItemImage} />
-          <View style={styles.cartItemDetails}>
-            <Text style={styles.cartItemTitle}>Minimalist Sofa</Text>
-            <Text style={styles.cartItemPrice}>$499.99/piece</Text>
-            <View style={styles.quantitySelector}>
-              <TouchableOpacity style={styles.quantityButton}>
-                <Text style={styles.quantityButtonText}>-</Text>
-              </TouchableOpacity>
-              <Text style={styles.quantityText}>1 piece</Text>
-              <TouchableOpacity style={styles.quantityButton}>
-                <Text style={styles.quantityButtonText}>+</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-        
+        ))}
+
         <View style={styles.totalPrice}>
-          <Text style={styles.totalPriceText}>Total: $1,499.99</Text>
+          <Text style={styles.totalPriceText}>Total: {formatPrice(totalCents)}</Text>
         </View>
-        
+
         <TouchableOpacity style={styles.checkoutButton}>
           <Text style={styles.checkoutButtonText}>Checkout</Text>
         </TouchableOpacity>
@@ -118,12 +187,26 @@ const styles = StyleSheet.create({
     marginRight: 4,
     marginLeft: 4,
   },
+  quantityButtonDisabled: {
+    opacity: 0.4,
+  },
   quantityButtonText: {
     color: theme.textPrimary,
     fontWeight: 'bold',
   },
   quantityText: {
     color: theme.textPrimary,
+  },
+  wasteNote: {
+    color: theme.textSecondary,
+    fontSize: 12,
+    marginTop: 8,
+  },
+  lineTotal: {
+    color: theme.textPrimary,
+    fontWeight: 'bold',
+    textAlign: 'right',
+    marginTop: 8,
   },
   totalPrice: {
     backgroundColor: theme.surface,

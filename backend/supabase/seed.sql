@@ -1,10 +1,10 @@
 -- Insert categories
 INSERT INTO categories (name, slug) VALUES
-('wallpaper', 'wallpaper'),
-('flooring', 'flooring'),
-('sofa', 'sofa'),
-('lighting', 'lighting'),
-('decor', 'decor');
+('Wallpaper', 'wallpaper'),
+('Flooring', 'flooring'),
+('Sofa', 'sofa'),
+('Lighting', 'lighting'),
+('Decor', 'decor');
 
 -- Insert products
 INSERT INTO products (category_id, title, description, price, unit_type, style_tags, dimensions_cm, model_3d_url, texture_albedo_url, texture_normal_url, texture_roughness_url, in_stock) VALUES

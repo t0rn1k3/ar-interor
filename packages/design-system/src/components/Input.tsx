@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, TextInput, StyleSheet } from 'react-native';
-import { COLORS, SPACING, RADIUS, FONTS } from '../theme';
+import { COLORS, SPACING, RADIUS } from '../theme';
 
 interface InputProps {
   placeholder: string;
@@ -21,22 +21,9 @@ const Input: React.FC<InputProps> = ({
         placeholder={placeholder}
         value={value}
         onChangeText={onChangeText}
-        style={[
-          styles.input,
-          {
-            color: COLORS.textPrimary,
-            fontFamily: FONTS.regular,
-          },
-          variant === 'outlined' && {
-            borderWidth: 1,
-            borderColor: COLORS.surfaceBorder,
-            borderRadius: RADIUS.default,
-            padding: SPACING.md,
-          },
-        ]}
+        style={[styles.input, variant === 'outlined' && styles.outlined]}
         placeholderTextColor={COLORS.textSecondary}
-      >
-      </TextInput>
+      />
     </View>
   );
 };
@@ -48,8 +35,13 @@ const styles = StyleSheet.create({
   input: {
     height: 50,
     padding: SPACING.md,
+    color: COLORS.textPrimary,
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.default,
+  },
+  outlined: {
+    borderWidth: 1,
+    borderColor: COLORS.surfaceBorder,
   },
 });
 

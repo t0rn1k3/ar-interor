@@ -1,6 +1,6 @@
-import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
-import { COLORS, SPACING, RADIUS, SHADOWS } from "../theme";
+import React from 'react';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { COLORS, SPACING, RADIUS, SHADOWS, FONT_WEIGHT } from '../theme';
 
 interface AlertProps {
   message: string;
@@ -11,18 +11,11 @@ interface AlertProps {
 const Alert: React.FC<AlertProps> = ({
   message,
   onConfirm,
-  confirmText = "OK",
+  confirmText = 'OK',
 }) => {
   return (
     <View style={styles.backdrop}>
-      <View
-        style={[
-          styles.alertContainer,
-          {
-            ...SHADOWS.medium,
-          },
-        ]}
-      >
+      <View style={[styles.alertContainer, SHADOWS.medium]}>
         <Text style={styles.message}>{message}</Text>
         <TouchableOpacity style={styles.confirmButton} onPress={onConfirm}>
           <Text style={styles.confirmButtonText}>{confirmText}</Text>
@@ -34,42 +27,42 @@ const Alert: React.FC<AlertProps> = ({
 
 const styles = StyleSheet.create({
   backdrop: {
-    position: "absolute",
+    position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
-    justifyContent: "center",
-    alignItems: "center",
+    backgroundColor: COLORS.backdrop,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   alertContainer: {
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.default,
     padding: SPACING.lg,
-    width: "80%",
-    justifyContent: "center",
-    alignItems: "center",
+    width: '80%',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   message: {
     color: COLORS.textPrimary,
     fontSize: 16,
-    fontFamily: "SystemBold",
-    textAlign: "center",
+    fontWeight: FONT_WEIGHT.bold,
+    textAlign: 'center',
     marginBottom: SPACING.md,
   },
   confirmButton: {
     backgroundColor: COLORS.primary,
     borderRadius: RADIUS.default,
     padding: SPACING.md,
-    width: "100%",
-    justifyContent: "center",
-    alignItems: "center",
+    width: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   confirmButtonText: {
     color: COLORS.surface,
     fontSize: 16,
-    fontFamily: "SystemBold",
+    fontWeight: FONT_WEIGHT.bold,
   },
 });
 

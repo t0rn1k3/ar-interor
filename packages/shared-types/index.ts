@@ -1,23 +1,56 @@
+// Shared domain types. These mirror the tables in
+// backend/supabase/migrations/001_init.sql — keep the two in sync.
+// Columns that are nullable in the database are typed `| null` here.
+
+export type UnitType = 'piece' | 'sqm';
+
+export type OrderStatus = 'pending' | 'paid' | 'shipped';
+
+export type CategorySlug = 'wallpaper' | 'flooring' | 'sofa' | 'lighting' | 'decor';
+
+/** Any JSON-serializable value, as stored in a JSONB column. */
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | Json[]
+  | { [key: string]: Json };
+
 export interface PBRTextures {
   albedo: string;
   normal: string;
   roughness: string;
 }
 
+export interface DimensionsCm {
+  width: number;
+  height: number;
+  depth: number;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  slug: CategorySlug;
+  created_at: string;
+}
+
 export interface Product {
   id: string;
   category_id: string;
   title: string;
-  description: string;
+  description: string | null;
   price: number;
-  unit_type: 'piece' | 'sqm';
+  unit_type: UnitType;
   style_tags: string[];
-  dimensions_cm: { width: number; height: number; depth: number };
-  model_3d_url: string;
-  texture_albedo_url: string;
-  texture_normal_url: string;
-  texture_roughness_url: string;
+  dimensions_cm: DimensionsCm | null;
+  model_3d_url: string | null;
+  texture_albedo_url: string | null;
+  texture_normal_url: string | null;
+  texture_roughness_url: string | null;
   in_stock: boolean;
+  created_at: string;
 }
 
 export interface AIBundle {
@@ -25,8 +58,9 @@ export interface AIBundle {
   title: string;
   style: string;
   total_price: number;
-  preview_image_url: string;
+  preview_image_url: string | null;
   product_ids: string[];
+  created_at: string;
 }
 
 export interface RoomScan {
@@ -35,21 +69,34 @@ export interface RoomScan {
   room_name: string;
   area_sqm: number;
   wall_area_sqm: number;
-  scan_data: Record<string, any>;
-  thumbnail_url: string;
+  scan_data: { [key: string]: Json } | null;
+  thumbnail_url: string | null;
+  created_at: string;
 }
 
 export interface UserProfile {
   id: string;
-  full_name: string;
-  avatar_url: string;
+  full_name: string | null;
+  avatar_url: string | null;
   ai_credits: number;
+  created_at: string;
+}
+
+/** One line of an order, as stored in the `orders.items` JSONB array. */
+export interface OrderItem {
+  product_id: string;
+  title: string;
+  unit_type: UnitType;
+  /** Number of pieces, or square meters for `sqm` products. */
+  quantity: number;
+  unit_price: number;
 }
 
 export interface Order {
   id: string;
   user_id: string;
-  items: Record<string, any>;
+  items: OrderItem[];
   total_amount: number;
-  status: 'pending' | 'paid' | 'shipped';
+  status: OrderStatus;
+  created_at: string;
 }

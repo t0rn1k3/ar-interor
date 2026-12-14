@@ -1,33 +1,18 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { COLORS, SPACING, RADIUS } from '../theme';
+import { COLORS, SPACING, RADIUS, FONT_WEIGHT } from '../theme';
+
+type BadgeVariant = 'primary' | 'secondary' | 'outline';
 
 interface BadgeProps {
   label: string;
-  variant?: 'primary' | 'secondary' | 'outline';
+  variant?: BadgeVariant;
 }
 
 const Badge: React.FC<BadgeProps> = ({ label, variant = 'primary' }) => {
   return (
-    <View
-      style={[
-        styles.badge,
-        {
-          backgroundColor:
-            variant === 'primary' 
-              ? COLORS.primary
-              : variant === 'secondary' 
-                ? COLORS.secondary
-                : 'transparent',
-          borderColor:
-            variant === 'outline' 
-              ? COLORS.surfaceBorder
-              : 'transparent',
-        },
-      ]}
-    >
-      <Text style={styles.badgeText}>{label}>
-      </Text>
+    <View style={[styles.badge, containerStyles[variant]]}>
+      <Text style={[styles.badgeText, textStyles[variant]]}>{label}</Text>
     </View>
   );
 };
@@ -42,13 +27,30 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   badgeText: {
-    color:
-      variant === 'outline' 
-        ? COLORS.textPrimary
-        : COLORS.surface,
     fontSize: 12,
-    fontFamily: 'SystemBold',
+    fontWeight: FONT_WEIGHT.bold,
   },
+});
+
+const containerStyles = StyleSheet.create({
+  primary: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  secondary: {
+    backgroundColor: COLORS.textSecondary,
+    borderColor: COLORS.textSecondary,
+  },
+  outline: {
+    backgroundColor: 'transparent',
+    borderColor: COLORS.surfaceBorder,
+  },
+});
+
+const textStyles = StyleSheet.create({
+  primary: { color: COLORS.surface },
+  secondary: { color: COLORS.surface },
+  outline: { color: COLORS.textPrimary },
 });
 
 export default Badge;

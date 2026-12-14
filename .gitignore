@@ -1,2 +1,13 @@
 .aider*
 node_modules
+
+# Expo local state (machine-specific, must not be committed)
+.expo/
+
+# Python
+__pycache__/
+.venv/
+
+# local env files
+.env
+.env*.local

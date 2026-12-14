@@ -1,46 +1,64 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { COLORS, SPACING, RADIUS, SHADOWS } from '../theme';
+import {
+  Modal as RNModal,
+  Pressable,
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+} from 'react-native';
+import { COLORS, SPACING, RADIUS, SHADOWS, FONT_WEIGHT } from '../theme';
 
-interface ModalProps {
+export interface ModalProps {
   isVisible: boolean;
   onClose: () => void;
   children: React.ReactNode;
+  /** Renders the built-in "Close" button above the content. */
+  showCloseButton?: boolean;
 }
 
-const Modal: React.FC<ModalProps> = ({ isVisible, onClose, children }) => {
-  if (!isVisible) return null;
-
+const Modal: React.FC<ModalProps> = ({
+  isVisible,
+  onClose,
+  children,
+  showCloseButton = true,
+}) => {
   return (
-    <View style={styles.backdrop} onTouchEnd={onClose}>
-      <View
-        style={[
-          styles.modalContainer,
-          {
-            shadowColor: COLORS.textPrimary,
-            ...SHADOWS.medium,
-          },
-        ]}
-      >
-        <TouchableOpacity onPress={onClose} style={styles.closeButton}>
-          <Text style={styles.closeButtonText}>Close</Text>
-        </TouchableOpacity>
-        {children}
+    <RNModal
+      visible={isVisible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <View style={styles.root}>
+        {/* The backdrop is a sibling of the content, so only taps outside the
+            modal close it; taps inside never reach this handler. */}
+        <Pressable
+          style={[StyleSheet.absoluteFill, styles.backdrop]}
+          onPress={onClose}
+          accessibilityLabel="Close"
+        />
+        <View style={[styles.modalContainer, SHADOWS.medium]}>
+          {showCloseButton && (
+            <TouchableOpacity onPress={onClose} style={styles.closeButton}>
+              <Text style={styles.closeButtonText}>Close</Text>
+            </TouchableOpacity>
+          )}
+          {children}
+        </View>
       </View>
-    </View>
+    </RNModal>
   );
 };
 
 const styles = StyleSheet.create({
-  backdrop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+  root: {
+    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  backdrop: {
+    backgroundColor: COLORS.backdrop,
   },
   modalContainer: {
     backgroundColor: COLORS.surface,
@@ -58,7 +76,7 @@ const styles = StyleSheet.create({
   closeButtonText: {
     color: COLORS.textPrimary,
     fontSize: 16,
-    fontFamily: 'SystemBold',
+    fontWeight: FONT_WEIGHT.bold,
   },
 });
 

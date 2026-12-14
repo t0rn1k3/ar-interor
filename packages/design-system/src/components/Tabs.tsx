@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { COLORS, SPACING, RADIUS } from '../theme';
+import { COLORS, SPACING, FONT_WEIGHT } from '../theme';
 
 interface TabProps {
   label: string;
@@ -11,32 +11,22 @@ interface TabProps {
 
 interface TabsProps {
   tabs: { label: string }[];
-  children: React.ReactNode[];
+  /** One child per tab, in the same order as `tabs`. */
+  children: React.ReactNode;
 }
 
 const Tab: React.FC<TabProps> = ({ label, index, activeIndex, onPress }) => {
+  const isActive = index === activeIndex;
+
   return (
     <TouchableOpacity
-      style={[
-        styles.tab,
-        {
-          backgroundColor:
-            index === activeIndex ? COLORS.surface : COLORS.surface,
-          borderBottomWidth:
-            index === activeIndex ? 2 : 0,
-          borderBottomColor:
-            index === activeIndex ? COLORS.primary : 'transparent',
-        },
-      ]}
-      onPress={> onPress(index)}
+      style={[styles.tab, isActive && styles.tabActive]}
+      onPress={() => onPress(index)}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: isActive }}
     >
-      <Text style={[
-        styles.tabText,
-        {
-          color:
-            index === activeIndex ? COLORS.primary : COLORS.textSecondary,
-        },
-      ]}>{label}>
+      <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
+        {label}
       </Text>
     </TouchableOpacity>
   );
@@ -44,24 +34,22 @@ const Tab: React.FC<TabProps> = ({ label, index, activeIndex, onPress }) => {
 
 const Tabs: React.FC<TabsProps> = ({ tabs, children }) => {
   const [activeIndex, setActiveIndex] = useState(0);
+  const panels = React.Children.toArray(children);
 
   return (
     <View style={styles.container}>
       <View style={styles.tabsContainer}>
         {tabs.map((tab, index) => (
           <Tab
-            key={index}
+            key={tab.label}
             label={tab.label}
             index={index}
             activeIndex={activeIndex}
             onPress={setActiveIndex}
-          >
-          </Tab>
+          />
         ))}
       </View>
-      <View style={styles.contentContainer}>
-        {children[activeIndex]}
-      </View>
+      <View style={styles.contentContainer}>{panels[activeIndex]}</View>
     </View>
   );
 };
@@ -72,20 +60,28 @@ const styles = StyleSheet.create({
   },
   tabsContainer: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
     borderBottomWidth: 1,
     borderBottomColor: COLORS.surfaceBorder,
-    paddingBottom: SPACING.xs,
   },
   tab: {
-    paddingVertical: SPACING.xs,
-    borderRadius: RADIUS.default,
+    flex: 1,
+    paddingVertical: SPACING.sm,
     justifyContent: 'center',
     alignItems: 'center',
+    backgroundColor: COLORS.surface,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+  },
+  tabActive: {
+    borderBottomColor: COLORS.primary,
   },
   tabText: {
     fontSize: 14,
-    fontFamily: 'SystemBold',
+    fontWeight: FONT_WEIGHT.bold,
+    color: COLORS.textSecondary,
+  },
+  tabTextActive: {
+    color: COLORS.primary,
   },
   contentContainer: {
     flex: 1,

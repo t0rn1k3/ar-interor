@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { COLORS, SPACING, RADIUS, SHADOWS } from '../theme';
+import { COLORS, SPACING, RADIUS, SHADOWS, FONT_WEIGHT } from '../theme';
 
 interface TooltipProps {
   children: React.ReactNode;
@@ -11,27 +11,20 @@ const Tooltip: React.FC<TooltipProps> = ({ children, content }) => {
   const [isVisible, setIsVisible] = useState(false);
 
   return (
-    <View>
+    <View style={styles.wrapper}>
       <TouchableOpacity
-        onPress={> setIsVisible(!isVisible)}
+        onPress={() => setIsVisible(!isVisible)}
         style={styles.trigger}
       >
         {children}
       </TouchableOpacity>
-      
+
       {isVisible && (
-        <View style={styles.tooltipContainer}>
-          <View
-            style={[
-              styles.tooltip,
-              {
-                shadowColor: COLORS.textPrimary,
-                ...SHADOWS.medium,
-              },
-            ]}
-          >
-            <Text style={styles.tooltipText}>{content}>
-            </Text>
+        // pointerEvents="none" keeps the bubble from swallowing the tap that
+        // should toggle it closed again.
+        <View style={styles.tooltipContainer} pointerEvents="none">
+          <View style={[styles.tooltip, SHADOWS.medium]}>
+            <Text style={styles.tooltipText}>{content}</Text>
           </View>
         </View>
       )}
@@ -40,30 +33,32 @@ const Tooltip: React.FC<TooltipProps> = ({ children, content }) => {
 };
 
 const styles = StyleSheet.create({
+  wrapper: {
+    alignSelf: 'flex-start',
+    zIndex: 1,
+  },
   trigger: {
     padding: SPACING.xs,
   },
   tooltipContainer: {
     position: 'absolute',
-    top: 0,
+    bottom: '100%',
     left: 0,
-    right: 0,
-    bottom: 0,
-    justifyContent: 'center',
-    alignItems: 'center',
+    minWidth: 160,
+    marginBottom: SPACING.xs,
   },
   tooltip: {
+    alignSelf: 'flex-start',
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.default,
+    borderWidth: 1,
+    borderColor: COLORS.surfaceBorder,
     padding: SPACING.md,
-    maxWidth: '80%',
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   tooltipText: {
     color: COLORS.textPrimary,
     fontSize: 14,
-    fontFamily: 'SystemBold',
+    fontWeight: FONT_WEIGHT.bold,
   },
 });
 

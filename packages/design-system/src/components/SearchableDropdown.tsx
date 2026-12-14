@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, TextInput, TouchableOpacity, Text, StyleSheet } from 'react-native';
-import { COLORS, SPACING, RADIUS, SHADOWS } from '../theme';
+import { COLORS, SPACING, RADIUS, SHADOWS, FONT_WEIGHT } from '../theme';
 
 interface SearchableDropdownProps {
   label: string;
@@ -8,64 +8,68 @@ interface SearchableDropdownProps {
   onSelect: (value: string) => void;
 }
 
-const SearchableDropdown: React.FC<SearchableDropdownProps> = ({ label, options, onSelect }) => {
+const SearchableDropdown: React.FC<SearchableDropdownProps> = ({
+  label,
+  options,
+  onSelect,
+}) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
-  const [filteredOptions, setFilteredOptions] = useState(options);
+
+  // Derived on every render so the list never goes stale when `options` changes.
+  const query = searchTerm.trim().toLowerCase();
+  const filteredOptions = options.filter((option) =>
+    option.toLowerCase().includes(query)
+  );
 
   const handleSearch = (text: string) => {
     setSearchTerm(text);
-    const filtered = options.filter(option =>
-      option.toLowerCase().includes(text.toLowerCase())
-    );
-    setFilteredOptions(filtered);
+    setIsOpen(true);
+  };
+
+  const handleSelect = (option: string) => {
+    setSearchTerm(option);
+    onSelect(option);
+    setIsOpen(false);
   };
 
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>{label}>
-      </Text>
-      <View style={styles.dropdownContainer}>
+      <Text style={styles.label}>{label}</Text>
+      <View style={styles.anchor}>
         <TextInput
           value={searchTerm}
           onChangeText={handleSearch}
+          onFocus={() => setIsOpen(true)}
           placeholder="Search..."
-          style={styles.searchInput}
-        >
-        </TextInput>
-        <TouchableOpacity
-          style={styles.dropdownTrigger}
-          onPress={> setIsOpen(!isOpen)}
-        >
-          <Text style={styles.dropdownText}>{searchTerm || 'Select an option'}>
-          </Text>
-        </TouchableOpacity>
+          placeholderTextColor={COLORS.textSecondary}
+          style={[
+            styles.searchInput,
+            { borderColor: isOpen ? COLORS.primary : COLORS.surfaceBorder },
+          ]}
+        />
+
+        {isOpen && (
+          <View style={styles.dropdownList}>
+            {filteredOptions.length === 0 ? (
+              <Text style={styles.emptyText}>No matches</Text>
+            ) : (
+              filteredOptions.map((option) => (
+                <TouchableOpacity
+                  key={option}
+                  style={[
+                    styles.dropdownItem,
+                    option === searchTerm && styles.dropdownItemSelected,
+                  ]}
+                  onPress={() => handleSelect(option)}
+                >
+                  <Text style={styles.dropdownItemText}>{option}</Text>
+                </TouchableOpacity>
+              ))
+            )}
+          </View>
+        )}
       </View>
-      
-      {isOpen && (
-        <View style={styles.dropdownList}>
-          {filteredOptions.map((option, index) => (
-            <TouchableOpacity
-              key={index}
-              style={[
-                styles.dropdownItem,
-                {
-                  backgroundColor:
-                    option === searchTerm ? COLORS.surfaceBorder : 'transparent',
-                },
-              ]}
-              onPress={> {
-                setSearchTerm(option);
-                onSelect(option);
-                setIsOpen(false);
-              }}
-            >
-              <Text style={styles.dropdownItemText}>{option}>
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      )}
     </View>
   );
 };
@@ -73,53 +77,54 @@ const SearchableDropdown: React.FC<SearchableDropdownProps> = ({ label, options,
 const styles = StyleSheet.create({
   container: {
     marginBottom: SPACING.md,
+    zIndex: 1,
   },
   label: {
     fontSize: 14,
+    fontWeight: FONT_WEIGHT.bold,
     color: COLORS.textPrimary,
     marginBottom: SPACING.xs,
   },
-  dropdownContainer: {
-    borderWidth: 1,
-    borderRadius: RADIUS.default,
-    borderColor: COLORS.surfaceBorder,
-    backgroundColor: COLORS.surface,
-    overflow: 'hidden',
+  anchor: {
+    position: 'relative',
   },
   searchInput: {
-    padding: SPACING.md,
+    height: 50,
+    paddingHorizontal: SPACING.lg,
     fontSize: 16,
-    fontFamily: 'System',
-  },
-  dropdownTrigger: {
-    padding: SPACING.md,
-    justifyContent: 'center',
-    backgroundColor: COLORS.surface,
-  },
-  dropdownText: {
     color: COLORS.textPrimary,
-    fontSize: 16,
-    fontFamily: 'SystemBold',
+    borderWidth: 1,
+    borderRadius: RADIUS.default,
+    backgroundColor: COLORS.surface,
   },
   dropdownList: {
     position: 'absolute',
-    width: '100%',
-    marginTop: 5,
+    top: '100%',
+    left: 0,
+    right: 0,
+    marginTop: SPACING.xs,
     borderRadius: RADIUS.default,
     borderWidth: 1,
     borderColor: COLORS.surfaceBorder,
     backgroundColor: COLORS.surface,
-    shadowColor: COLORS.textPrimary,
     ...SHADOWS.medium,
   },
   dropdownItem: {
     paddingVertical: SPACING.md,
     paddingHorizontal: SPACING.lg,
   },
+  dropdownItemSelected: {
+    backgroundColor: COLORS.surfaceBorder,
+  },
   dropdownItemText: {
     color: COLORS.textPrimary,
     fontSize: 16,
-    fontFamily: 'System',
+  },
+  emptyText: {
+    color: COLORS.textSecondary,
+    fontSize: 14,
+    paddingVertical: SPACING.md,
+    paddingHorizontal: SPACING.lg,
   },
 });
 

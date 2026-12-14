@@ -1,6 +1,17 @@
 import React, { useState, useRef } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
-import { COLORS, SPACING, RADIUS } from '../theme';
+import {
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  StyleSheet,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollViewInstance,
+} from 'react-native';
+import { COLORS, SPACING, RADIUS, FONT_WEIGHT } from '../theme';
+
+const SLIDE_WIDTH = 300;
 
 interface CarouselProps {
   items: { id: string; content: string }[];
@@ -8,15 +19,21 @@ interface CarouselProps {
 
 const Carousel: React.FC<CarouselProps> = ({ items }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ScrollViewInstance>(null);
 
   const goToSlide = (index: number) => {
     setCurrentIndex(index);
     scrollViewRef.current?.scrollTo({
-      x: index * 300,
+      x: index * SLIDE_WIDTH,
       y: 0,
       animated: true,
     });
+  };
+
+  // Keep the indicator dots in sync when the user swipes instead of tapping.
+  const handleScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const index = Math.round(event.nativeEvent.contentOffset.x / SLIDE_WIDTH);
+    setCurrentIndex(Math.max(Math.min(index, items.length - 1), 0));
   };
 
   return (
@@ -25,28 +42,22 @@ const Carousel: React.FC<CarouselProps> = ({ items }) => {
         ref={scrollViewRef}
         horizontal
         showsHorizontalScrollIndicator={false}
+        snapToInterval={SLIDE_WIDTH}
+        decelerationRate="fast"
+        onMomentumScrollEnd={handleScrollEnd}
         contentContainerStyle={styles.scrollViewContainer}
       >
-        {items.map((item, index) => (
-          <View
-            key={item.id}
-            style={[
-              styles.slideContainer,
-              {
-                width: 300,
-              },
-            ]}
-          >
-            <Text style={styles.slideText}>{item.content}>
-            </Text>
+        {items.map((item) => (
+          <View key={item.id} style={styles.slideContainer}>
+            <Text style={styles.slideText}>{item.content}</Text>
           </View>
         ))}
       </ScrollView>
-      
+
       <View style={styles.indicatorsContainer}>
-        {items.map((_, index) => (
+        {items.map((item, index) => (
           <TouchableOpacity
-            key={index}
+            key={item.id}
             style={[
               styles.indicator,
               {
@@ -54,9 +65,8 @@ const Carousel: React.FC<CarouselProps> = ({ items }) => {
                   index === currentIndex ? COLORS.primary : COLORS.surfaceBorder,
               },
             ]}
-            onPress={> goToSlide(index)}
-          >
-          </TouchableOpacity>
+            onPress={() => goToSlide(index)}
+          />
         ))}
       </View>
     </View>
@@ -73,6 +83,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   slideContainer: {
+    width: SLIDE_WIDTH,
     justifyContent: 'center',
     alignItems: 'center',
     padding: SPACING.md,
@@ -82,7 +93,7 @@ const styles = StyleSheet.create({
   slideText: {
     color: COLORS.textPrimary,
     fontSize: 16,
-    fontFamily: 'SystemBold',
+    fontWeight: FONT_WEIGHT.bold,
   },
   indicatorsContainer: {
     flexDirection: 'row',

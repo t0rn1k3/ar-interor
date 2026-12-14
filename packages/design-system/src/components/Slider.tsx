@@ -1,6 +1,8 @@
 import React from 'react';
-import { View, Slider, StyleSheet } from 'react-native';
-import { COLORS, SPACING, RADIUS } from '../theme';
+import { View, StyleSheet } from 'react-native';
+// `Slider` was removed from react-native core; this is its maintained successor.
+import RNSlider from '@react-native-community/slider';
+import { COLORS, SPACING } from '../theme';
 
 interface SliderProps {
   value: number;
@@ -9,31 +11,35 @@ interface SliderProps {
   maximumValue?: number;
   step?: number;
   thumbColor?: string;
+  /** Color of the filled part of the track (left of the thumb). */
+  activeTrackColor?: string;
+  /** Color of the unfilled part of the track (right of the thumb). */
   trackColor?: string;
 }
 
-const SliderComponent: React.FC<SliderProps> = ({
+const Slider: React.FC<SliderProps> = ({
   value,
   onValueChange,
   minimumValue = 0,
   maximumValue = 1,
   step = 0.1,
   thumbColor = COLORS.primary,
+  activeTrackColor = COLORS.primary,
   trackColor = COLORS.surfaceBorder,
 }) => {
   return (
     <View style={styles.container}>
-      <Slider
+      <RNSlider
         value={value}
         onValueChange={onValueChange}
         minimumValue={minimumValue}
         maximumValue={maximumValue}
         step={step}
-        thumbColor={thumbColor}
-        trackColor={trackColor}
+        thumbTintColor={thumbColor}
+        minimumTrackTintColor={activeTrackColor}
+        maximumTrackTintColor={trackColor}
         style={styles.slider}
-      >
-      </Slider>
+      />
     </View>
   );
 };
@@ -44,9 +50,9 @@ const styles = StyleSheet.create({
     marginTop: SPACING.md,
   },
   slider: {
-    height: 4,
-    borderRadius: RADIUS.default,
+    width: '100%',
+    height: 40,
   },
 });
 
-export default SliderComponent;
+export default Slider;

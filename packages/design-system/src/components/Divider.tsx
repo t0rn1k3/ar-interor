@@ -1,6 +1,6 @@
-import React from "react";
-import { View, StyleSheet } from "react-native";
-import { COLORS, SPACING } from "../theme";
+import React from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import { COLORS, SPACING } from '../theme';
 
 interface DividerProps {
   label?: string;
@@ -9,7 +9,7 @@ interface DividerProps {
 const Divider: React.FC<DividerProps> = ({ label }) => {
   return (
     <View style={styles.container}>
-      {label && <Text style={styles.label}>{label}</Text>}
+      {label ? <Text style={styles.label}>{label}</Text> : null}
       <View style={styles.line} />
     </View>
   );
@@ -17,15 +17,14 @@ const Divider: React.FC<DividerProps> = ({ label }) => {
 
 const styles = StyleSheet.create({
   container: {
-    flexDirection: "row",
-    alignItems: "center",
+    flexDirection: 'row',
+    alignItems: 'center',
     marginTop: SPACING.md,
     marginBottom: SPACING.md,
   },
   label: {
     color: COLORS.textSecondary,
     fontSize: 14,
-    fontFamily: "System",
     marginHorizontal: SPACING.md,
   },
   line: {

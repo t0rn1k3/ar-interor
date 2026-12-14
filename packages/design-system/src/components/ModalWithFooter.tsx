@@ -1,16 +1,52 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { COLORS, SPACING, RADIUS, SHADOWS } from '../theme';
+import { COLORS, SPACING, RADIUS, FONT_WEIGHT } from '../theme';
+import Modal from './Modal';
+
+export interface ModalFooterButton {
+  text: string;
+  onPress: () => void;
+  variant: 'primary' | 'secondary';
+}
+
+interface ModalFooterProps {
+  buttons: ModalFooterButton[];
+}
+
+export const ModalFooter: React.FC<ModalFooterProps> = ({ buttons }) => {
+  return (
+    <View style={styles.footer}>
+      {buttons.map((button) => {
+        const isPrimary = button.variant === 'primary';
+        return (
+          <TouchableOpacity
+            key={button.text}
+            style={[
+              styles.footerButton,
+              isPrimary ? styles.primaryButton : styles.secondaryButton,
+            ]}
+            onPress={button.onPress}
+          >
+            <Text
+              style={[
+                styles.footerButtonText,
+                isPrimary ? styles.primaryText : styles.secondaryText,
+              ]}
+            >
+              {button.text}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+};
 
 interface ModalWithFooterProps {
   isVisible: boolean;
   onClose: () => void;
   children: React.ReactNode;
-  footerButtons: {
-    text: string;
-    onPress: () => void;
-    variant: 'primary' | 'secondary';
-  }[];
+  footerButtons: ModalFooterButton[];
 }
 
 const ModalWithFooter: React.FC<ModalWithFooterProps> = ({
@@ -19,64 +55,15 @@ const ModalWithFooter: React.FC<ModalWithFooterProps> = ({
   children,
   footerButtons,
 }) => {
-  if (!isVisible) return null;
-
   return (
-    <View style={styles.backdrop} onTouchEnd={onClose}>
-      <View
-        style={[
-          styles.modalContainer,
-          {
-            shadowColor: COLORS.textPrimary,
-            ...SHADOWS.medium,
-          },
-        ]}
-      >
-        {children}
-        <View style={styles.footer}>
-          {footerButtons.map((button, index) => (
-            <TouchableOpacity
-              key={index}
-              style={[
-                styles.footerButton,
-                {
-                  backgroundColor:
-                    button.variant === 'primary' 
-                      ? COLORS.primary
-                      : COLORS.surfaceBorder,
-                },
-              ]}
-              onPress={button.onPress}
-            >
-              <Text style={styles.footerButtonText}>{button.text}>
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
-    </View>
+    <Modal isVisible={isVisible} onClose={onClose} showCloseButton={false}>
+      {children}
+      <ModalFooter buttons={footerButtons} />
+    </Modal>
   );
 };
 
 const styles = StyleSheet.create({
-  backdrop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalContainer: {
-    backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.default,
-    padding: SPACING.lg,
-    width: '80%',
-    maxHeight: '80%',
-    justifyContent: 'flex-start',
-  },
   footer: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
@@ -86,15 +73,23 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.default,
     padding: SPACING.md,
     paddingHorizontal: SPACING.lg,
-    marginHorizontal: SPACING.xs,
+    marginLeft: SPACING.sm,
+  },
+  primaryButton: {
+    backgroundColor: COLORS.primary,
+  },
+  secondaryButton: {
+    backgroundColor: COLORS.surfaceBorder,
   },
   footerButtonText: {
-    color:
-      button.variant === 'primary' 
-        ? COLORS.surface
-        : COLORS.textPrimary,
     fontSize: 16,
-    fontFamily: 'SystemBold',
+    fontWeight: FONT_WEIGHT.bold,
+  },
+  primaryText: {
+    color: COLORS.surface,
+  },
+  secondaryText: {
+    color: COLORS.textPrimary,
   },
 });
 

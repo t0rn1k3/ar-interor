@@ -1,11 +1,13 @@
 import React from 'react';
-import { Text, StyleSheet } from 'react-native';
-import { COLORS, FONTS, SPACING } from '../theme';
+import { Text, StyleSheet, type StyleProp, type TextStyle } from 'react-native';
+import { COLORS, FONT_WEIGHT, SPACING } from '../theme';
+
+type TypographyVariant = 'heading' | 'subheading' | 'body' | 'caption';
 
 interface TypographyProps {
   children: React.ReactNode;
-  variant?: 'heading' | 'subheading' | 'body' | 'caption';
-  style?: TextStyle;
+  variant?: TypographyVariant;
+  style?: StyleProp<TextStyle>;
 }
 
 const Typography: React.FC<TypographyProps> = ({
@@ -13,45 +15,8 @@ const Typography: React.FC<TypographyProps> = ({
   variant = 'body',
   style,
 }) => {
-  const variantStyles = () => {
-    switch (variant) {
-      case 'heading':
-        return {
-          fontSize: 24,
-          fontFamily: FONTS.bold,
-          color: COLORS.textPrimary,
-          marginBottom: SPACING.md,
-        };
-      case 'subheading':
-        return {
-          fontSize: 20,
-          fontFamily: FONTS.bold,
-          color: COLORS.textPrimary,
-          marginBottom: SPACING.sm,
-        };
-      case 'body':
-        return {
-          fontSize: 16,
-          fontFamily: FONTS.regular,
-          color: COLORS.textPrimary,
-        };
-      case 'caption':
-        return {
-          fontSize: 12,
-          fontFamily: FONTS.regular,
-          color: COLORS.textSecondary,
-        };
-      default:
-        return {};
-    }
-  };
-
   return (
-    <Text style={[
-      styles.typography,
-      variantStyles(),
-      style,
-    ]}>
+    <Text style={[styles.typography, variantStyles[variant], style]}>
       {children}
     </Text>
   );
@@ -60,6 +25,31 @@ const Typography: React.FC<TypographyProps> = ({
 const styles = StyleSheet.create({
   typography: {
     textAlign: 'left',
+  },
+});
+
+const variantStyles = StyleSheet.create({
+  heading: {
+    fontSize: 24,
+    fontWeight: FONT_WEIGHT.bold,
+    color: COLORS.textPrimary,
+    marginBottom: SPACING.md,
+  },
+  subheading: {
+    fontSize: 20,
+    fontWeight: FONT_WEIGHT.bold,
+    color: COLORS.textPrimary,
+    marginBottom: SPACING.sm,
+  },
+  body: {
+    fontSize: 16,
+    fontWeight: FONT_WEIGHT.regular,
+    color: COLORS.textPrimary,
+  },
+  caption: {
+    fontSize: 12,
+    fontWeight: FONT_WEIGHT.regular,
+    color: COLORS.textSecondary,
   },
 });
 

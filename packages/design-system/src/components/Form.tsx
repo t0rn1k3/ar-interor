@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
+import { COLORS, SPACING, FONT_WEIGHT } from '../theme';
 import Input from './Input';
 import Dropdown from './Dropdown';
 import Button from './Button';
@@ -7,6 +8,8 @@ import Button from './Button';
 interface FormProps {
   onSubmit: (data: { name: string; email: string; category: string }) => void;
 }
+
+const CATEGORY_OPTIONS = ['Interior Design', 'Furniture', 'Lighting', 'Decor'];
 
 const Form: React.FC<FormProps> = ({ onSubmit }) => {
   const [name, setName] = useState('');
@@ -24,31 +27,27 @@ const Form: React.FC<FormProps> = ({ onSubmit }) => {
         value={name}
         onChangeText={setName}
         placeholder="Enter your name"
-      >
-      </TextInput>
-      
-      <Text style={styles.label}>Email>
-      </Text>
+      />
+
+      <Text style={styles.label}>Email</Text>
       <Input
         value={email}
         onChangeText={setEmail}
         placeholder="Enter your email"
-      >
-      </TextInput>
-      
-      <Text style={styles.label}>Category>
-      </Text>
-      <Dropdown
-        label="Select a category"
-        options={['Interior Design', 'Furniture', 'Lighting', 'Decor']}
-        onSelect={setCategory}
-      >
+      />
+
+      <View style={styles.dropdownField}>
+        <Dropdown
+          label="Category"
+          placeholder="Select a category"
+          options={CATEGORY_OPTIONS}
+          value={category}
+          onSelect={setCategory}
+        />
       </View>
-      <Button
-        title="Submit"
-        onPress={handleSubmit}
-      >
-      </View>
+
+      <Button title="Submit" onPress={handleSubmit} />
+    </View>
   );
 };
 
@@ -59,8 +58,14 @@ const styles = StyleSheet.create({
   label: {
     color: COLORS.textPrimary,
     fontSize: 14,
-    fontFamily: 'SystemBold',
+    fontWeight: FONT_WEIGHT.bold,
+    marginTop: SPACING.md,
     marginBottom: SPACING.xs,
+  },
+  // zIndex keeps the open option list above the Submit button below it.
+  dropdownField: {
+    marginTop: SPACING.md,
+    zIndex: 1,
   },
 });
 
