@@ -1,0 +1,95 @@
+{
+  "sequence": "tum_freiburg1_room",
+  "environment": {
+    "checkpoint": "facebook/map-anything-apache",
+    "mapanything": "1.1.4",
+    "torch": "2.15.0+cu132",
+    "gpu": "NVIDIA GeForce RTX 3080 Ti Laptop GPU",
+    "gpu_memory_gib": 16.0
+  },
+  "vram_budget_gib": 14.63,
+  "model_vram_gib": 4.62,
+  "minibatch_size": "adaptive",
+  "largest_frame_count_that_fits": 97,
+  "smallest_frame_count_that_fails": 100,
+  "runs": [
+    {
+      "frames": 20,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "fits": true,
+      "seconds": 15.6,
+      "peak_vram_gib": 13.19
+    },
+    {
+      "frames": 40,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "fits": true,
+      "seconds": 30.0,
+      "peak_vram_gib": 12.95
+    },
+    {
+      "frames": 60,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "fits": true,
+      "seconds": 48.0,
+      "peak_vram_gib": 12.48
+    },
+    {
+      "frames": 80,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "fits": true,
+      "seconds": 68.8,
+      "peak_vram_gib": 13.17
+    },
+    {
+      "frames": 90,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "fits": true,
+      "seconds": 81.5,
+      "peak_vram_gib": 14.22
+    },
+    {
+      "frames": 95,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "fits": true,
+      "seconds": 86.4,
+      "peak_vram_gib": 14.27
+    },
+    {
+      "frames": 97,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "fits": true,
+      "seconds": 86.4,
+      "peak_vram_gib": 14.46
+    },
+    {
+      "frames": 100,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "fits": false
+    }
+  ]
+}

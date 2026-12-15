@@ -8,6 +8,9 @@ node_modules
 __pycache__/
 .venv/
 
+# Downloaded benchmark sequences for the AI worker
+services/ai-3d-worker/data/
+
 # local env files
 .env
 .env*.local

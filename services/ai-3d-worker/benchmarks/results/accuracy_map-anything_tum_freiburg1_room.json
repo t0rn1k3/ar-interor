@@ -1,0 +1,88 @@
+{
+  "sequence": "tum_freiburg1_room",
+  "environment": {
+    "checkpoint": "facebook/map-anything",
+    "mapanything": "1.1.4",
+    "torch": "2.15.0+cu132",
+    "gpu": "NVIDIA GeForce RTX 3080 Ti Laptop GPU",
+    "gpu_memory_gib": 16.0
+  },
+  "runs": [
+    {
+      "inputs": "images",
+      "frames": 40,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "seconds": 31.3,
+      "peak_vram_gib": 12.95,
+      "depth": {
+        "frames_compared": 40,
+        "scale_ratio": 1.1013001203536987,
+        "scale_ratio_per_frame_min": 0.8674126863479614,
+        "scale_ratio_per_frame_max": 1.309244990348816,
+        "abs_rel_error": 0.12317805737257004,
+        "abs_rel_error_after_rescale": 0.06737219542264938,
+        "focal_ratio_median": 1.0062670010974322,
+        "focal_ratio_min": 0.868976330947184,
+        "focal_ratio_max": 1.190699652046373
+      },
+      "trajectory": {
+        "path_extent_m": 3.278577551317034,
+        "scale_ratio": 1.0880844280772908,
+        "position_rmse_m": 0.18462747023345466,
+        "position_rmse_after_rescale_m": 0.16207060510139282
+      }
+    },
+    {
+      "inputs": "intrinsics",
+      "frames": 40,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "seconds": 25.8,
+      "peak_vram_gib": 12.93,
+      "depth": {
+        "frames_compared": 40,
+        "scale_ratio": 1.1379778385162354,
+        "scale_ratio_per_frame_min": 1.0237396955490112,
+        "scale_ratio_per_frame_max": 1.3175411224365234,
+        "abs_rel_error": 0.15200601518154144,
+        "abs_rel_error_after_rescale": 0.05544758215546608,
+        "focal_ratio_median": 1.0158710138620888,
+        "focal_ratio_min": 0.9728085018345437,
+        "focal_ratio_max": 1.1433871184920508
+      },
+      "trajectory": {
+        "path_extent_m": 3.278577551317034,
+        "scale_ratio": 1.1140256002359517,
+        "position_rmse_m": 0.21381038726290674,
+        "position_rmse_after_rescale_m": 0.1808133038380119
+      }
+    },
+    {
+      "inputs": "poses",
+      "frames": 40,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "seconds": 31.4,
+      "peak_vram_gib": 12.93,
+      "depth": {
+        "frames_compared": 40,
+        "scale_ratio": 1.0212489366531372,
+        "scale_ratio_per_frame_min": 0.9384534358978271,
+        "scale_ratio_per_frame_max": 1.0796653032302856,
+        "abs_rel_error": 0.048496607691049576,
+        "abs_rel_error_after_rescale": 0.04338837042450905,
+        "focal_ratio_median": 1.0193914004425557,
+        "focal_ratio_min": 0.97629576751774,
+        "focal_ratio_max": 1.143726201353095
+      },
+      "trajectory": null
+    }
+  ]
+}

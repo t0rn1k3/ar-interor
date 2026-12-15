@@ -1,3 +1,20 @@
+# Install in two steps so PyTorch comes from the CUDA wheel index, not PyPI
+# (the PyPI Windows wheel is CPU-only):
+#
+#   uv venv --python 3.12 .venv
+#   uv pip install --python .venv torch==2.15.0 torchvision==0.29.2 torchaudio==2.11.1 --index-url https://download.pytorch.org/whl/cu132
+#   uv pip install --python .venv -r requirements.txt
+
 fastapi>=0.115,<1
 uvicorn[standard]>=0.30,<1
 pydantic>=2.7,<3
+# FastAPI needs this to accept the uploaded room video.
+python-multipart>=0.0.9
+
+# Room measurement. The pins below match the CUDA wheels installed in step 2.
+torch==2.15.0
+torchvision==0.29.2
+torchaudio==2.11.1
+# MapAnything is not on PyPI; pinned to the commit that was tested.
+mapanything @ git+https://github.com/facebookresearch/map-anything.git@b9e220cd778b8559e8a868a553bc6890e684ae94
+open3d>=0.19

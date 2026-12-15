@@ -1,0 +1,316 @@
+{
+  "sequence": "tum_freiburg1_room",
+  "environment": {
+    "checkpoint": "facebook/map-anything-apache",
+    "mapanything": "1.1.4",
+    "torch": "2.15.0+cu132",
+    "gpu": "NVIDIA GeForce RTX 3080 Ti Laptop GPU",
+    "gpu_memory_gib": 16.0
+  },
+  "runs": [
+    {
+      "inputs": "images",
+      "frames": 20,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "seconds": 15.1,
+      "peak_vram_gib": 13.19,
+      "depth": {
+        "frames_compared": 20,
+        "scale_ratio": 0.754361093044281,
+        "scale_ratio_per_frame_min": 0.6085851788520813,
+        "scale_ratio_per_frame_max": 0.9336207509040833,
+        "abs_rel_error": 0.23775143921375275,
+        "abs_rel_error_after_rescale": 0.1166483461856842,
+        "focal_ratio_median": 0.801083367573912,
+        "focal_ratio_min": 0.5451700413140754,
+        "focal_ratio_max": 0.9699914557475917
+      },
+      "trajectory": {
+        "path_extent_m": 3.034311925297068,
+        "scale_ratio": 1.2998764842635695,
+        "position_rmse_m": 0.5487208183860206,
+        "position_rmse_after_rescale_m": 0.48208512765123784
+      }
+    },
+    {
+      "inputs": "images",
+      "frames": 40,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "seconds": 26.0,
+      "peak_vram_gib": 12.95,
+      "depth": {
+        "frames_compared": 40,
+        "scale_ratio": 0.7442665100097656,
+        "scale_ratio_per_frame_min": 0.6076983213424683,
+        "scale_ratio_per_frame_max": 0.9518247842788696,
+        "abs_rel_error": 0.2501566410064697,
+        "abs_rel_error_after_rescale": 0.11743267625570297,
+        "focal_ratio_median": 0.8407052793482213,
+        "focal_ratio_min": 0.5636718368495662,
+        "focal_ratio_max": 0.9766313107409084
+      },
+      "trajectory": {
+        "path_extent_m": 3.278577551317034,
+        "scale_ratio": 1.4111080313965025,
+        "position_rmse_m": 0.585543274915569,
+        "position_rmse_after_rescale_m": 0.4497263398341623
+      }
+    },
+    {
+      "inputs": "images",
+      "frames": 60,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "seconds": 49.1,
+      "peak_vram_gib": 12.48,
+      "depth": {
+        "frames_compared": 60,
+        "scale_ratio": 0.7437857389450073,
+        "scale_ratio_per_frame_min": 0.6226900219917297,
+        "scale_ratio_per_frame_max": 0.9815639853477478,
+        "abs_rel_error": 0.24601562321186066,
+        "abs_rel_error_after_rescale": 0.10360286384820938,
+        "focal_ratio_median": 0.8341140040788186,
+        "focal_ratio_min": 0.5455888021460896,
+        "focal_ratio_max": 0.9793248306897295
+      },
+      "trajectory": {
+        "path_extent_m": 3.3671220767890198,
+        "scale_ratio": 1.2867652583777194,
+        "position_rmse_m": 0.4677697213497288,
+        "position_rmse_after_rescale_m": 0.38195660325324565
+      }
+    },
+    {
+      "inputs": "images",
+      "frames": 80,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "seconds": 67.1,
+      "peak_vram_gib": 13.17,
+      "depth": {
+        "frames_compared": 80,
+        "scale_ratio": 0.7344660758972168,
+        "scale_ratio_per_frame_min": 0.6033836603164673,
+        "scale_ratio_per_frame_max": 0.9563150405883789,
+        "abs_rel_error": 0.25228819251060486,
+        "abs_rel_error_after_rescale": 0.12434688210487366,
+        "focal_ratio_median": 0.8103661762606745,
+        "focal_ratio_min": 0.5419278413756795,
+        "focal_ratio_max": 0.9684543138216936
+      },
+      "trajectory": {
+        "path_extent_m": 3.3845034731848034,
+        "scale_ratio": 1.33220467974204,
+        "position_rmse_m": 0.5016707063793976,
+        "position_rmse_after_rescale_m": 0.3933909494576246
+      }
+    },
+    {
+      "inputs": "intrinsics",
+      "frames": 20,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "seconds": 14.3,
+      "peak_vram_gib": 13.25,
+      "depth": {
+        "frames_compared": 20,
+        "scale_ratio": 0.8501657843589783,
+        "scale_ratio_per_frame_min": 0.6743310689926147,
+        "scale_ratio_per_frame_max": 0.9652238488197327,
+        "abs_rel_error": 0.16120794415473938,
+        "abs_rel_error_after_rescale": 0.07355957478284836,
+        "focal_ratio_median": 0.993296575999926,
+        "focal_ratio_min": 0.9157610972704047,
+        "focal_ratio_max": 1.0182807848807474
+      },
+      "trajectory": {
+        "path_extent_m": 3.034311925297068,
+        "scale_ratio": 1.108046842960295,
+        "position_rmse_m": 0.39822101495798545,
+        "position_rmse_after_rescale_m": 0.38559761770929135
+      }
+    },
+    {
+      "inputs": "intrinsics",
+      "frames": 40,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "seconds": 30.0,
+      "peak_vram_gib": 12.93,
+      "depth": {
+        "frames_compared": 40,
+        "scale_ratio": 0.8272537589073181,
+        "scale_ratio_per_frame_min": 0.6675005555152893,
+        "scale_ratio_per_frame_max": 0.9556698203086853,
+        "abs_rel_error": 0.17847959697246552,
+        "abs_rel_error_after_rescale": 0.06819197535514832,
+        "focal_ratio_median": 0.9943340510852097,
+        "focal_ratio_min": 0.8764716947439412,
+        "focal_ratio_max": 1.019919926167488
+      },
+      "trajectory": {
+        "path_extent_m": 3.278577551317034,
+        "scale_ratio": 1.1619507612753974,
+        "position_rmse_m": 0.3852854665673285,
+        "position_rmse_after_rescale_m": 0.35296957231442544
+      }
+    },
+    {
+      "inputs": "intrinsics",
+      "frames": 60,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "seconds": 39.7,
+      "peak_vram_gib": 12.64,
+      "depth": {
+        "frames_compared": 60,
+        "scale_ratio": 0.8331907987594604,
+        "scale_ratio_per_frame_min": 0.739307701587677,
+        "scale_ratio_per_frame_max": 0.9976744055747986,
+        "abs_rel_error": 0.16959546506404877,
+        "abs_rel_error_after_rescale": 0.06211668998003006,
+        "focal_ratio_median": 0.9972308112618853,
+        "focal_ratio_min": 0.8785329197880494,
+        "focal_ratio_max": 1.0160766018089429
+      },
+      "trajectory": {
+        "path_extent_m": 3.3671220767890198,
+        "scale_ratio": 1.108534479229456,
+        "position_rmse_m": 0.3073485879286161,
+        "position_rmse_after_rescale_m": 0.288583540507005
+      }
+    },
+    {
+      "inputs": "intrinsics",
+      "frames": 80,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "seconds": 66.3,
+      "peak_vram_gib": 13.37,
+      "depth": {
+        "frames_compared": 80,
+        "scale_ratio": 0.8287323713302612,
+        "scale_ratio_per_frame_min": 0.6863222122192383,
+        "scale_ratio_per_frame_max": 0.9868789315223694,
+        "abs_rel_error": 0.17272339761257172,
+        "abs_rel_error_after_rescale": 0.0716952383518219,
+        "focal_ratio_median": 0.9946694137146086,
+        "focal_ratio_min": 0.7666383929061612,
+        "focal_ratio_max": 1.028257940491319
+      },
+      "trajectory": {
+        "path_extent_m": 3.3845034731848034,
+        "scale_ratio": 1.1332599715631018,
+        "position_rmse_m": 0.33916187238264833,
+        "position_rmse_after_rescale_m": 0.3137443486295755
+      }
+    },
+    {
+      "inputs": "poses",
+      "frames": 20,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "seconds": 14.1,
+      "peak_vram_gib": 13.25,
+      "depth": {
+        "frames_compared": 20,
+        "scale_ratio": 0.9698231816291809,
+        "scale_ratio_per_frame_min": 0.7998356819152832,
+        "scale_ratio_per_frame_max": 1.0452682971954346,
+        "abs_rel_error": 0.07348225265741348,
+        "abs_rel_error_after_rescale": 0.0687062218785286,
+        "focal_ratio_median": 1.0073630246826895,
+        "focal_ratio_min": 0.9631339491436388,
+        "focal_ratio_max": 1.0469688274927864
+      },
+      "trajectory": null
+    },
+    {
+      "inputs": "poses",
+      "frames": 40,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "seconds": 25.9,
+      "peak_vram_gib": 12.93,
+      "depth": {
+        "frames_compared": 40,
+        "scale_ratio": 0.9406667947769165,
+        "scale_ratio_per_frame_min": 0.7934990525245667,
+        "scale_ratio_per_frame_max": 1.0046159029006958,
+        "abs_rel_error": 0.08934712409973145,
+        "abs_rel_error_after_rescale": 0.06946489959955215,
+        "focal_ratio_median": 1.010112709293731,
+        "focal_ratio_min": 0.9337945409248597,
+        "focal_ratio_max": 1.0442076209992701
+      },
+      "trajectory": null
+    },
+    {
+      "inputs": "poses",
+      "frames": 60,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "seconds": 42.8,
+      "peak_vram_gib": 12.64,
+      "depth": {
+        "frames_compared": 60,
+        "scale_ratio": 0.9328334331512451,
+        "scale_ratio_per_frame_min": 0.8090411424636841,
+        "scale_ratio_per_frame_max": 0.9935886859893799,
+        "abs_rel_error": 0.09133128076791763,
+        "abs_rel_error_after_rescale": 0.0647621750831604,
+        "focal_ratio_median": 1.0106744642721956,
+        "focal_ratio_min": 0.9775149921723437,
+        "focal_ratio_max": 1.0489815089317345
+      },
+      "trajectory": null
+    },
+    {
+      "inputs": "poses",
+      "frames": 80,
+      "input_size_wh": [
+        518,
+        392
+      ],
+      "seconds": 67.6,
+      "peak_vram_gib": 13.37,
+      "depth": {
+        "frames_compared": 80,
+        "scale_ratio": 0.9310645461082458,
+        "scale_ratio_per_frame_min": 0.735081672668457,
+        "scale_ratio_per_frame_max": 1.028124213218689,
+        "abs_rel_error": 0.09795413911342621,
+        "abs_rel_error_after_rescale": 0.07023578882217407,
+        "focal_ratio_median": 1.0147836948965068,
+        "focal_ratio_min": 0.9299208045755816,
+        "focal_ratio_max": 1.058093620387852
+      },
+      "trajectory": null
+    }
+  ]
+}
