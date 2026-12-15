@@ -1,7 +1,7 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { theme } from '../../theme/theme';
 
-export type StudioMode = 'furniture' | 'surfaces';
+export type StudioMode = 'furniture' | 'surfaces' | 'measure';
 
 type StudioToolbarProps = {
   mode: StudioMode;
@@ -23,6 +23,12 @@ const StudioToolbar = ({ mode, onChangeMode, onOpenAIRedesign }: StudioToolbarPr
         selected={mode === 'surfaces'}
         accessibilityLabel="Apply wallpaper and flooring"
         onPress={() => onChangeMode('surfaces')}
+      />
+      <ToolButton
+        label="Measure"
+        selected={mode === 'measure'}
+        accessibilityLabel="Measure the room from a video"
+        onPress={() => onChangeMode('measure')}
       />
       <ToolButton
         label="AI Redesign"

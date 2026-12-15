@@ -1,13 +1,16 @@
-import { useCallback, useMemo, useState } from 'react';
+import type { RoomMeasurement } from '@ar-interior/shared-types';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { buildRoomScan, summarizeScan, type DetectedPlane, type SurfaceKind } from '../ar/roomScan';
 import CameraViewport from '../components/ar/CameraViewport';
 import FurnitureControls from '../components/ar/FurnitureControls';
 import FurnitureModelView from '../components/ar/FurnitureModelView';
+import RoomMeasureRecorder from '../components/ar/RoomMeasureRecorder';
 import RoomScanPanel, { type SaveScanState } from '../components/ar/RoomScanPanel';
 import RoomScanView, { useARSupport, type SurfaceMaterial } from '../components/ar/RoomScanView';
 import StudioToolbar, { type StudioMode } from '../components/ar/StudioToolbar';
 import SurfaceCalculator from '../components/ar/SurfaceCalculator';
+import { measureRoomVideo, type RoomMeasureStage } from '../services/roomMeasure';
 import { useStudioState } from '../state/StudioState';
 import { bundledModelFor } from '../three/models';
 import { theme } from '../theme/theme';
@@ -18,9 +21,33 @@ type ARStudioScreenProps = {
   onOpenAIRedesign: () => void;
 };
 
+type MeasureState =
+  | { status: 'idle' }
+  | { status: RoomMeasureStage }
+  | { status: 'done'; result: RoomMeasurement }
+  | { status: 'error'; message: string };
+
 const SURFACE_KIND_BY_SLUG: Readonly<Record<string, SurfaceKind>> = {
   wallpaper: 'wall',
   flooring: 'floor',
+};
+
+// Keeps the recorder's button clear of the studio toolbar.
+const TOOLBAR_CLEARANCE = 96;
+
+const measureStatusText = (state: MeasureState): string | null => {
+  switch (state.status) {
+    case 'idle':
+      return null;
+    case 'uploading':
+      return 'Uploading the video…';
+    case 'measuring':
+      return 'Measuring the room. This can take a minute or two…';
+    case 'done':
+      return `Measured. Floor ${state.result.floor.area_sqm.toFixed(1)} m², walls ${state.result.wall_area_sqm.toFixed(1)} m². Record again to re-measure.`;
+    case 'error':
+      return state.message;
+  }
 };
 
 const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreenProps) => {
@@ -35,6 +62,10 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
   const [usingScan, setUsingScan] = useState(true);
   const [planes, setPlanes] = useState<DetectedPlane[]>([]);
   const [saveState, setSaveState] = useState<SaveScanState>({ status: 'idle' });
+  const [measureState, setMeasureState] = useState<MeasureState>({ status: 'idle' });
+  const measureAbort = useRef<AbortController | null>(null);
+
+  useEffect(() => () => measureAbort.current?.abort(), []);
 
   const { furniture, surfaces, kindByCategoryId } = useMemo(() => {
     const kinds = new Map<string, SurfaceKind>();
@@ -104,11 +135,41 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
     }
   };
 
+  const onRoomVideo = async (videoUri: string) => {
+    measureAbort.current?.abort();
+    const controller = new AbortController();
+    measureAbort.current = controller;
+    try {
+      const result = await measureRoomVideo(videoUri, {
+        onStage: (stage) => setMeasureState({ status: stage }),
+        signal: controller.signal,
+      });
+      setMeasureState({ status: 'done', result });
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setMeasureState({
+          status: 'error',
+          message: error instanceof Error ? error.message : 'The room could not be measured.',
+        });
+      }
+    }
+  };
+
   const scanning = mode === 'surfaces' && arSupport === 'supported';
+  const measuring = measureState.status === 'uploading' || measureState.status === 'measuring';
 
   return (
     <View style={styles.container}>
-      {scanning ? (
+      {mode === 'measure' ? (
+        <RoomMeasureRecorder
+          busy={measuring}
+          status={measureStatusText(measureState)}
+          bottomInset={TOOLBAR_CLEARANCE}
+          onRecorded={(uri) => {
+            void onRoomVideo(uri);
+          }}
+        />
+      ) : scanning ? (
         <RoomScanView activeKind={surfaceKind} material={material} onPlanesChange={onPlanesChange} />
       ) : mode === 'surfaces' && arSupport === 'checking' ? null : (
         <CameraViewport />
@@ -172,7 +233,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
             onScale={setScale}
             onRotate={setRotation}
           />
-        ) : (
+        ) : mode === 'surfaces' ? (
           <SurfaceCalculator
             listings={surfaces}
             selectedId={surface?.product.id ?? ''}
@@ -184,7 +245,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
             onChangeMeasuredSqm={onChangeMeasuredSqm}
             onUseScan={() => setUsingScan(true)}
           />
-        )}
+        ) : null}
         <StudioToolbar mode={mode} onChangeMode={setMode} onOpenAIRedesign={onOpenAIRedesign} />
       </View>
     </View>
