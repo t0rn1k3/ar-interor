@@ -18,3 +18,6 @@ torchaudio==2.11.1
 # MapAnything is not on PyPI; pinned to the commit that was tested.
 mapanything @ git+https://github.com/facebookresearch/map-anything.git@b9e220cd778b8559e8a868a553bc6890e684ae94
 open3d>=0.19
+# Room geometry: plane fitting is plain numpy; scipy finds connected patches.
+numpy>=2,<3
+scipy>=1.13,<2
