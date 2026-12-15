@@ -99,6 +99,42 @@ export interface RoomScan {
   created_at: string;
 }
 
+export interface WallSize {
+  width_m: number;
+  height_m: number;
+  area_sqm: number;
+}
+
+export interface FloorSize {
+  width_m: number;
+  length_m: number;
+  area_sqm: number;
+}
+
+/**
+ * Room sizes estimated from a video by the AI worker. Mirrors `RoomMeasurement`
+ * in services/ai-3d-worker/main.py — keep the two in sync. Areas are raw: the
+ * app adds the waste margin when it quotes and bills.
+ */
+export interface RoomMeasurement {
+  walls: WallSize[];
+  wall_area_sqm: number;
+  floor: FloorSize;
+  ceiling_height_m: number;
+}
+
+export type MeasureRoomStatus = 'processing' | 'completed' | 'failed';
+
+/** Response of the AI worker's `POST /measure-room` and `GET /measure-room/{job_id}`. */
+export interface MeasureRoomJob {
+  job_id: string;
+  status: MeasureRoomStatus;
+  /** Set once `status` is `completed`. */
+  result: RoomMeasurement | null;
+  /** Set once `status` is `failed`; safe to show to the user. */
+  error: string | null;
+}
+
 /** Columns the client sends when saving a scan; the database fills in the rest. */
 export type NewRoomScan = Pick<RoomScan, 'room_name' | 'area_sqm' | 'wall_area_sqm' | 'scan_data'>;
 
