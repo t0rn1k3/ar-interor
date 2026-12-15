@@ -6,6 +6,7 @@ import CameraViewport from '../components/ar/CameraViewport';
 import FurnitureControls from '../components/ar/FurnitureControls';
 import FurnitureModelView from '../components/ar/FurnitureModelView';
 import RoomMeasureRecorder from '../components/ar/RoomMeasureRecorder';
+import RoomMeasureResult from '../components/ar/RoomMeasureResult';
 import RoomScanPanel, { type SaveScanState } from '../components/ar/RoomScanPanel';
 import type { SurfaceMaterial } from '../components/ar/RoomScanView';
 import StudioToolbar, { type StudioMode } from '../components/ar/StudioToolbar';
@@ -84,7 +85,7 @@ const measureStatusText = (state: MeasureState): string | null => {
     case 'measuring':
       return 'Measuring the room. This can take a minute or two…';
     case 'done':
-      return `Measured. Floor ${state.result.floor.area_sqm.toFixed(1)} m², walls ${state.result.wall_area_sqm.toFixed(1)} m². Record again to re-measure.`;
+      return 'Record again to re-measure.';
     case 'error':
       return state.message;
   }
@@ -254,6 +255,9 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
             <Text style={styles.topButtonText}>Cart</Text>
           </TouchableOpacity>
         </View>
+        {mode === 'measure' && measureState.status === 'done' ? (
+          <RoomMeasureResult result={measureState.result} />
+        ) : null}
         {mode === 'surfaces' ? (
           <RoomScanPanel
             support={arSupport}
