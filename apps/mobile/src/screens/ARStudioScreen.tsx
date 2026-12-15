@@ -7,7 +7,7 @@ import FurnitureControls from '../components/ar/FurnitureControls';
 import FurnitureModelView from '../components/ar/FurnitureModelView';
 import RoomMeasureRecorder from '../components/ar/RoomMeasureRecorder';
 import RoomScanPanel, { type SaveScanState } from '../components/ar/RoomScanPanel';
-import RoomScanView, { useARSupport, type SurfaceMaterial } from '../components/ar/RoomScanView';
+import type { SurfaceMaterial } from '../components/ar/RoomScanView';
 import StudioToolbar, { type StudioMode } from '../components/ar/StudioToolbar';
 import SurfaceCalculator from '../components/ar/SurfaceCalculator';
 import { measureRoomVideo, type RoomMeasureStage } from '../services/roomMeasure';
@@ -35,6 +35,46 @@ const SURFACE_KIND_BY_SLUG: Readonly<Record<string, SurfaceKind>> = {
 // Keeps the recorder's button clear of the studio toolbar.
 const TOOLBAR_CLEARANCE = 96;
 
+type ARSupport = 'checking' | 'supported' | 'unsupported';
+
+// The wall scanner is a native module Expo Go does not include. Load it only
+// for Surfaces mode, so Measure mode can run in Expo Go on a phone.
+const useARSupport = (enabled: boolean): ARSupport => {
+  const [support, setSupport] = useState<ARSupport>('checking');
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    let active = true;
+    let pending: Promise<{ isARSupported: boolean }>;
+    try {
+      // A static import crashes Expo Go, which has no AR native module.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const viro = require('@reactvision/react-viro') as typeof import('@reactvision/react-viro');
+      pending = viro.isARSupportedOnDevice();
+    } catch {
+      pending = Promise.reject(new Error('AR native module is unavailable'));
+    }
+    pending
+      .then((result) => {
+        if (active) {
+          setSupport(result.isARSupported ? 'supported' : 'unsupported');
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setSupport('unsupported');
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [enabled]);
+
+  return enabled ? support : 'unsupported';
+};
+
 const measureStatusText = (state: MeasureState): string | null => {
   switch (state.status) {
     case 'idle':
@@ -52,8 +92,8 @@ const measureStatusText = (state: MeasureState): string | null => {
 
 const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreenProps) => {
   const { catalog, roomScan, saveRoomScan } = useStudioState();
-  const arSupport = useARSupport();
   const [mode, setMode] = useState<StudioMode>('furniture');
+  const arSupport = useARSupport(mode === 'surfaces');
   const [furnitureId, setFurnitureId] = useState('');
   const [scale, setScale] = useState(1);
   const [rotation, setRotation] = useState(0);
@@ -157,6 +197,10 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
 
   const scanning = mode === 'surfaces' && arSupport === 'supported';
   const measuring = measureState.status === 'uploading' || measureState.status === 'measuring';
+  const NativeRoomScan = scanning
+    ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+      (require('../components/ar/RoomScanView') as typeof import('../components/ar/RoomScanView')).default
+    : null;
 
   return (
     <View style={styles.container}>
@@ -169,8 +213,8 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
             void onRoomVideo(uri);
           }}
         />
-      ) : scanning ? (
-        <RoomScanView activeKind={surfaceKind} material={material} onPlanesChange={onPlanesChange} />
+      ) : NativeRoomScan !== null ? (
+        <NativeRoomScan activeKind={surfaceKind} material={material} onPlanesChange={onPlanesChange} />
       ) : mode === 'surfaces' && arSupport === 'checking' ? null : (
         <CameraViewport />
       )}

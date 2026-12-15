@@ -92,7 +92,7 @@ const RoomMeasureRecorder = ({ busy, status, bottomInset, onRecorded }: RoomMeas
           facing="back"
           mode="video"
           mute
-          videoQuality="1080p"
+          videoQuality="720p"
           onCameraReady={() => setReady(true)}
           onRecordingProgress={(event) => {
             durationRef.current = event.duration;
