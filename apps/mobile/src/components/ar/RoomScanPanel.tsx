@@ -8,34 +8,42 @@ export type SaveScanState =
   | { status: 'saved'; roomName: string }
   | { status: 'error'; message: string };
 
+/** Where the floor and wall figures come from: planes found this session, a video measurement, or a saved scan. */
+export type AreaSource = 'live' | 'video' | 'saved';
+
 type RoomScanPanelProps = {
   support: ARSupport;
   floorSqm: number | null;
   wallSqm: number | null;
-  /** True while the numbers come from planes detected in this session, not a saved scan. */
-  live: boolean;
+  source: AreaSource | null;
   saveState: SaveScanState;
   onSave: () => void;
 };
 
 const formatArea = (value: number | null): string => (value === null ? '–' : `${value.toFixed(1)} m²`);
 
-const RoomScanPanel = ({ support, floorSqm, wallSqm, live, saveState, onSave }: RoomScanPanelProps) => {
+const RoomScanPanel = ({ support, floorSqm, wallSqm, source, saveState, onSave }: RoomScanPanelProps) => {
   const saving = saveState.status === 'saving';
+  const live = source === 'live';
   const canSave = support === 'supported' && live && !saving;
 
   let status: string;
   if (support === 'checking') {
     status = 'Checking AR support…';
   } else if (support === 'unsupported') {
-    status = 'Plane detection is not available on this device. Enter the area by hand.';
+    status =
+      source === 'video'
+        ? 'Using the room measured from video. Plane detection is not available on this device.'
+        : 'Plane detection is not available on this device. Use Measure mode or enter the area by hand.';
   } else if (saveState.status === 'error') {
     status = saveState.message;
   } else if (saveState.status === 'saved') {
     status = `Saved as “${saveState.roomName}”.`;
   } else if (live) {
     status = 'Keep moving the phone slowly to grow the floor and walls.';
-  } else if (floorSqm !== null) {
+  } else if (source === 'video') {
+    status = 'Using the room measured from video. Point the camera at the floor to scan instead.';
+  } else if (source === 'saved') {
     status = 'Showing your last saved scan. Point the camera at the floor to rescan.';
   } else {
     status = 'Point the camera at the floor, then at each wall.';

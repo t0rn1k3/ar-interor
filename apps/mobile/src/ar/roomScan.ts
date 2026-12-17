@@ -1,4 +1,4 @@
-import type { Json, NewRoomScan } from '@ar-interior/shared-types';
+import type { Json, NewRoomScan, RoomMeasurement } from '@ar-interior/shared-types';
 
 export type SurfaceKind = 'floor' | 'wall';
 
@@ -122,5 +122,30 @@ export const buildRoomScan = (
     area_sqm: summary.areaSqm,
     wall_area_sqm: summary.wallAreaSqm,
     scan_data: { platform, planes: planeData },
+  };
+};
+
+/** A room the AI worker measured from video, in the same shape as a plane scan. */
+export const buildMeasuredRoomScan = (roomName: string, measurement: RoomMeasurement): NewRoomScan => {
+  const { floor } = measurement;
+  const walls: Json[] = measurement.walls.map((wall) => ({
+    width_m: roundTenth(wall.width_m),
+    height_m: roundTenth(wall.height_m),
+    area_sqm: roundTenth(wall.area_sqm),
+  }));
+  return {
+    room_name: roomName,
+    area_sqm: roundTenth(floor.area_sqm),
+    wall_area_sqm: roundTenth(measurement.wall_area_sqm),
+    scan_data: {
+      platform: 'video-ai',
+      floor: {
+        width_m: roundTenth(floor.width_m),
+        length_m: roundTenth(floor.length_m),
+        area_sqm: roundTenth(floor.area_sqm),
+      },
+      walls,
+      ceiling_height_m: roundTenth(measurement.ceiling_height_m),
+    },
   };
 };

@@ -1,13 +1,19 @@
 import type { RoomMeasurement } from '@ar-interior/shared-types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { buildRoomScan, summarizeScan, type DetectedPlane, type SurfaceKind } from '../ar/roomScan';
+import {
+  buildMeasuredRoomScan,
+  buildRoomScan,
+  summarizeScan,
+  type DetectedPlane,
+  type SurfaceKind,
+} from '../ar/roomScan';
 import CameraViewport from '../components/ar/CameraViewport';
 import FurnitureControls from '../components/ar/FurnitureControls';
 import FurnitureModelView from '../components/ar/FurnitureModelView';
+import RoomMeasurePanel from '../components/ar/RoomMeasurePanel';
 import RoomMeasureRecorder from '../components/ar/RoomMeasureRecorder';
-import RoomMeasureResult from '../components/ar/RoomMeasureResult';
-import RoomScanPanel, { type SaveScanState } from '../components/ar/RoomScanPanel';
+import RoomScanPanel, { type AreaSource, type SaveScanState } from '../components/ar/RoomScanPanel';
 import type { SurfaceMaterial } from '../components/ar/RoomScanView';
 import StudioToolbar, { type StudioMode } from '../components/ar/StudioToolbar';
 import SurfaceCalculator from '../components/ar/SurfaceCalculator';
@@ -25,7 +31,7 @@ type ARStudioScreenProps = {
 type MeasureState =
   | { status: 'idle' }
   | { status: RoomMeasureStage }
-  | { status: 'done'; result: RoomMeasurement }
+  | { status: 'done' }
   | { status: 'error'; message: string };
 
 const SURFACE_KIND_BY_SLUG: Readonly<Record<string, SurfaceKind>> = {
@@ -104,6 +110,9 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
   const [planes, setPlanes] = useState<DetectedPlane[]>([]);
   const [saveState, setSaveState] = useState<SaveScanState>({ status: 'idle' });
   const [measureState, setMeasureState] = useState<MeasureState>({ status: 'idle' });
+  // Kept apart from `measureState` so the last result stays usable while a new video is measured.
+  const [measurement, setMeasurement] = useState<RoomMeasurement | null>(null);
+  const [measureSaveState, setMeasureSaveState] = useState<SaveScanState>({ status: 'idle' });
   const measureAbort = useRef<AbortController | null>(null);
 
   useEffect(() => () => measureAbort.current?.abort(), []);
@@ -143,11 +152,20 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
     [surface],
   );
 
-  // Planes found in this session win; otherwise the last saved scan still feeds the calculator.
+  // Planes found in this session win, then this session's video measurement, then the last saved scan.
   const live = planes.length > 0;
   const summary = useMemo(() => summarizeScan(planes), [planes]);
-  const floorSqm = live ? summary.areaSqm : (roomScan?.area_sqm ?? null);
-  const wallSqm = live ? summary.wallAreaSqm : (roomScan?.wall_area_sqm ?? null);
+  const areaSource: AreaSource | null = live
+    ? 'live'
+    : measurement !== null
+      ? 'video'
+      : roomScan !== null
+        ? 'saved'
+        : null;
+  const floorSqm = live ? summary.areaSqm : (measurement?.floor.area_sqm ?? roomScan?.area_sqm ?? null);
+  const wallSqm = live
+    ? summary.wallAreaSqm
+    : (measurement?.wall_area_sqm ?? roomScan?.wall_area_sqm ?? null);
   const scannedSqm = surfaceKind === 'floor' ? floorSqm : surfaceKind === 'wall' ? wallSqm : null;
   const scanDrivesArea = usingScan && scannedSqm !== null;
   const measuredSqm = scanDrivesArea ? scannedSqm.toFixed(1) : typedSqm;
@@ -176,6 +194,28 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
     }
   };
 
+  const onSaveMeasurement = async () => {
+    if (measurement === null) {
+      return;
+    }
+    const roomName = `Room measured ${new Date().toLocaleDateString()}`;
+    setMeasureSaveState({ status: 'saving' });
+    try {
+      await saveRoomScan(buildMeasuredRoomScan(roomName, measurement));
+      setMeasureSaveState({ status: 'saved', roomName });
+    } catch (error) {
+      setMeasureSaveState({
+        status: 'error',
+        message: error instanceof Error ? error.message : 'Could not save the room measurement.',
+      });
+    }
+  };
+
+  const onPriceMaterials = () => {
+    setUsingScan(true);
+    setMode('surfaces');
+  };
+
   const onRoomVideo = async (videoUri: string) => {
     measureAbort.current?.abort();
     const controller = new AbortController();
@@ -185,7 +225,10 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
         onStage: (stage) => setMeasureState({ status: stage }),
         signal: controller.signal,
       });
-      setMeasureState({ status: 'done', result });
+      setMeasurement(result);
+      setMeasureSaveState({ status: 'idle' });
+      setUsingScan(true);
+      setMeasureState({ status: 'done' });
     } catch (error) {
       if (!controller.signal.aborted) {
         setMeasureState({
@@ -255,15 +298,23 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
             <Text style={styles.topButtonText}>Cart</Text>
           </TouchableOpacity>
         </View>
-        {mode === 'measure' && measureState.status === 'done' ? (
-          <RoomMeasureResult result={measureState.result} />
+        {mode === 'measure' && measurement !== null ? (
+          <RoomMeasurePanel
+            result={measurement}
+            remeasuring={measuring}
+            saveState={measureSaveState}
+            onSave={() => {
+              void onSaveMeasurement();
+            }}
+            onPriceMaterials={onPriceMaterials}
+          />
         ) : null}
         {mode === 'surfaces' ? (
           <RoomScanPanel
             support={arSupport}
             floorSqm={floorSqm}
             wallSqm={wallSqm}
-            live={live}
+            source={areaSource}
             saveState={saveState}
             onSave={onSaveScan}
           />
