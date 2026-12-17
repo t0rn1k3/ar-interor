@@ -1,6 +1,14 @@
 import type { RoomMeasurement } from '@ar-interior/shared-types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  NativeModules,
+  Platform,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  TurboModuleRegistry,
+  View,
+} from 'react-native';
 import {
   buildMeasuredRoomScan,
   buildRoomScan,
@@ -8,6 +16,7 @@ import {
   type DetectedPlane,
   type SurfaceKind,
 } from '../ar/roomScan';
+import CameraModePicker, { type CameraLaunchMode } from '../components/ar/CameraModePicker';
 import CameraViewport from '../components/ar/CameraViewport';
 import FurnitureControls from '../components/ar/FurnitureControls';
 import FurnitureModelView from '../components/ar/FurnitureModelView';
@@ -17,6 +26,9 @@ import RoomScanPanel, { type AreaSource, type SaveScanState } from '../component
 import type { SurfaceMaterial } from '../components/ar/RoomScanView';
 import StudioToolbar, { type StudioMode } from '../components/ar/StudioToolbar';
 import SurfaceCalculator from '../components/ar/SurfaceCalculator';
+import SurfaceKindPicker from '../components/ar/SurfaceKindPicker';
+import SurfaceProductPicker from '../components/ar/SurfaceProductPicker';
+import { surfaceProductsFor, type SurfaceProduct } from '../data/surfaceProducts';
 import { measureRoomVideo, type RoomMeasureStage } from '../services/roomMeasure';
 import { useStudioState } from '../state/StudioState';
 import { bundledModelFor } from '../three/models';
@@ -34,10 +46,8 @@ type MeasureState =
   | { status: 'done' }
   | { status: 'error'; message: string };
 
-const SURFACE_KIND_BY_SLUG: Readonly<Record<string, SurfaceKind>> = {
-  wallpaper: 'wall',
-  flooring: 'floor',
-};
+/** Launch pop-ups come first; the camera only mounts once the flow reaches `active`. */
+type StudioStep = 'pickMode' | 'pickKind' | 'pickProduct' | 'active';
 
 // Keeps the recorder's button clear of the studio toolbar.
 const TOOLBAR_CLEARANCE = 96;
@@ -55,7 +65,14 @@ const useARSupport = (enabled: boolean): ARSupport => {
     }
     let active = true;
     let pending: Promise<{ isARSupported: boolean }>;
+    // Viro loads without throwing when its native side is missing and logs an
+    // error per material instead, so check for the module before requiring it.
+    const hasNativeAR =
+      NativeModules.VRTMaterialManager != null || TurboModuleRegistry.get('VRTMaterialManager') != null;
     try {
+      if (!hasNativeAR) {
+        throw new Error('AR native module is unavailable');
+      }
       // A static import crashes Expo Go, which has no AR native module.
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const viro = require('@reactvision/react-viro') as typeof import('@reactvision/react-viro');
@@ -99,11 +116,14 @@ const measureStatusText = (state: MeasureState): string | null => {
 
 const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreenProps) => {
   const { catalog, roomScan, saveRoomScan } = useStudioState();
+  const [step, setStep] = useState<StudioStep>('pickMode');
   const [mode, setMode] = useState<StudioMode>('furniture');
-  const arSupport = useARSupport(mode === 'surfaces');
+  const active = step === 'active';
+  const arSupport = useARSupport(active && mode === 'surfaces');
   const [furnitureId, setFurnitureId] = useState('');
   const [scale, setScale] = useState(1);
   const [rotation, setRotation] = useState(0);
+  const [surfaceKind, setSurfaceKind] = useState<SurfaceKind | null>(null);
   const [surfaceId, setSurfaceId] = useState('');
   const [typedSqm, setTypedSqm] = useState('12');
   const [usingScan, setUsingScan] = useState(true);
@@ -117,26 +137,19 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
 
   useEffect(() => () => measureAbort.current?.abort(), []);
 
-  const { furniture, surfaces, kindByCategoryId } = useMemo(() => {
-    const kinds = new Map<string, SurfaceKind>();
-    for (const category of catalog.categories) {
-      const kind = SURFACE_KIND_BY_SLUG[category.slug];
-      if (kind !== undefined) {
-        kinds.set(category.id, kind);
-      }
-    }
-    return {
-      furniture: catalog.listings.filter((item) => item.product.unit_type === 'piece'),
-      surfaces: catalog.listings.filter((item) => kinds.has(item.product.category_id)),
-      kindByCategoryId: kinds,
-    };
-  }, [catalog]);
+  const furniture = useMemo(
+    () => catalog.listings.filter((item) => item.product.unit_type === 'piece'),
+    [catalog],
+  );
+  const surfaces = useMemo(
+    () => (surfaceKind === null ? [] : surfaceProductsFor(surfaceKind)),
+    [surfaceKind],
+  );
 
   // Falls back to the first item so a selection exists as soon as the catalog arrives.
   const placed = furniture.find((item) => item.product.id === furnitureId) ?? furniture[0];
   const surface = surfaces.find((item) => item.product.id === surfaceId) ?? surfaces[0];
   const placedModel = placed === undefined ? null : bundledModelFor(placed.product);
-  const surfaceKind = surface === undefined ? null : (kindByCategoryId.get(surface.product.category_id) ?? null);
 
   const material = useMemo<SurfaceMaterial | null>(
     () =>
@@ -214,6 +227,41 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
   const onPriceMaterials = () => {
     setUsingScan(true);
     setMode('surfaces');
+    if (surfaceKind === null) {
+      setStep('pickKind');
+    }
+  };
+
+  const onPickMode = (next: CameraLaunchMode) => {
+    if (next === 'aiDesign') {
+      onOpenAIRedesign();
+      return;
+    }
+    setMode(next);
+    setStep(next === 'surfaces' ? 'pickKind' : 'active');
+  };
+
+  const onPickKind = (kind: SurfaceKind) => {
+    if (kind !== surfaceKind) {
+      setSurfaceKind(kind);
+      setSurfaceId('');
+    }
+    setStep('pickProduct');
+  };
+
+  const onPickProduct = (product: SurfaceProduct) => {
+    setSurfaceId(product.product.id);
+    setUsingScan(true);
+    setMode('surfaces');
+    setStep('active');
+  };
+
+  const onToolbarMode = (next: StudioMode) => {
+    if (next === 'surfaces') {
+      setStep('pickKind');
+      return;
+    }
+    setMode(next);
   };
 
   const onRoomVideo = async (videoUri: string) => {
@@ -239,7 +287,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
     }
   };
 
-  const scanning = mode === 'surfaces' && arSupport === 'supported';
+  const scanning = active && mode === 'surfaces' && arSupport === 'supported';
   const measuring = measureState.status === 'uploading' || measureState.status === 'measuring';
   const NativeRoomScan = scanning
     ? // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -248,7 +296,22 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
 
   return (
     <View style={styles.container}>
-      {mode === 'measure' ? (
+      <CameraModePicker visible={step === 'pickMode'} onSelect={onPickMode} onBack={onBack} />
+      <SurfaceKindPicker
+        visible={step === 'pickKind'}
+        onSelect={onPickKind}
+        onBack={() => setStep('pickMode')}
+      />
+      <SurfaceProductPicker
+        visible={step === 'pickProduct'}
+        kind={surfaceKind}
+        products={surfaces}
+        selectedId={surface?.product.id ?? null}
+        onSelect={onPickProduct}
+        onBack={() => setStep('pickKind')}
+      />
+
+      {!active ? null : mode === 'measure' ? (
         <RoomMeasureRecorder
           busy={measuring}
           status={measureStatusText(measureState)}
@@ -263,7 +326,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
         <CameraViewport />
       )}
 
-      {mode === 'furniture' && placed !== undefined && placedModel !== null ? (
+      {active && mode === 'furniture' && placed !== undefined && placedModel !== null ? (
         <FurnitureModelView
           assetModule={placedModel}
           title={placed.product.title}
@@ -272,7 +335,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
         />
       ) : null}
 
-      {mode === 'surfaces' && arSupport === 'unsupported' && surface !== undefined ? (
+      {active && mode === 'surfaces' && arSupport === 'unsupported' && surface !== undefined ? (
         <View
           pointerEvents="none"
           style={[styles.surfaceWash, { backgroundColor: surface.swatch }]}
@@ -298,7 +361,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
             <Text style={styles.topButtonText}>Cart</Text>
           </TouchableOpacity>
         </View>
-        {mode === 'measure' && measurement !== null ? (
+        {active && mode === 'measure' && measurement !== null ? (
           <RoomMeasurePanel
             result={measurement}
             remeasuring={measuring}
@@ -309,7 +372,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
             onPriceMaterials={onPriceMaterials}
           />
         ) : null}
-        {mode === 'surfaces' ? (
+        {active && mode === 'surfaces' ? (
           <RoomScanPanel
             support={arSupport}
             floorSqm={floorSqm}
@@ -322,7 +385,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
       </View>
 
       <View style={styles.dock}>
-        {mode === 'furniture' ? (
+        {!active ? null : mode === 'furniture' ? (
           <FurnitureControls
             listings={furniture}
             selectedId={placed?.product.id ?? ''}
@@ -345,7 +408,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
             onUseScan={() => setUsingScan(true)}
           />
         ) : null}
-        <StudioToolbar mode={mode} onChangeMode={setMode} onOpenAIRedesign={onOpenAIRedesign} />
+        <StudioToolbar mode={mode} onChangeMode={onToolbarMode} onOpenAIRedesign={onOpenAIRedesign} />
       </View>
     </View>
   );
