@@ -1,4 +1,5 @@
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import type { SurfaceKind, SurfaceSize } from '../../ar/roomScan';
 import { theme } from '../../theme/theme';
 import type { ARSupport } from './RoomScanView';
 
@@ -8,37 +9,67 @@ export type SaveScanState =
   | { status: 'saved'; roomName: string }
   | { status: 'error'; message: string };
 
-/** Where the floor and wall figures come from: planes found this session, a video measurement, or a saved scan. */
+/** Where the figures come from: planes found this session, a video measurement, or a saved scan. */
 export type AreaSource = 'live' | 'video' | 'saved';
 
 type RoomScanPanelProps = {
   support: ARSupport;
-  floorSqm: number | null;
-  wallSqm: number | null;
+  kind: SurfaceKind | null;
+  /** The surface in view: the largest plane, or the floor / largest wall from video. */
+  focus: SurfaceSize | null;
+  /** All counted surfaces of `kind` together. */
+  totalSqm: number | null;
   source: AreaSource | null;
+  /** True while a recorded video is uploading or being measured. */
+  measuring: boolean;
   saveState: SaveScanState;
   onSave: () => void;
 };
 
 const formatArea = (value: number | null): string => (value === null ? '–' : `${value.toFixed(1)} m²`);
 
-const RoomScanPanel = ({ support, floorSqm, wallSqm, source, saveState, onSave }: RoomScanPanelProps) => {
+const formatSize = (size: SurfaceSize): string =>
+  `${size.width.toFixed(1)} m × ${size.height.toFixed(1)} m · ${size.areaSqm.toFixed(1)} m²`;
+
+const KIND_LABEL: Record<SurfaceKind, { one: string; all: string }> = {
+  floor: { one: 'Floor', all: 'All floor' },
+  wall: { one: 'Wall', all: 'All walls' },
+};
+
+const RoomScanPanel = ({
+  support,
+  kind,
+  focus,
+  totalSqm,
+  source,
+  measuring,
+  saveState,
+  onSave,
+}: RoomScanPanelProps) => {
   const saving = saveState.status === 'saving';
   const live = source === 'live';
-  const canSave = support === 'supported' && live && !saving;
+  const canSave =
+    !saving &&
+    !measuring &&
+    ((support === 'supported' && live) || (source === 'video' && saveState.status !== 'saved'));
+  const label = kind === null ? { one: 'Surface', all: 'All surfaces' } : KIND_LABEL[kind];
+  // A lone plane's total is its own area, so only show the total once it adds something.
+  const showTotal = focus !== null && totalSqm !== null && totalSqm - focus.areaSqm >= 0.05;
 
   let status: string;
   if (support === 'checking') {
     status = 'Checking AR support…';
-  } else if (support === 'unsupported') {
-    status =
-      source === 'video'
-        ? 'Using the room measured from video. Plane detection is not available on this device.'
-        : 'Plane detection is not available on this device. Use Measure mode or enter the area by hand.';
   } else if (saveState.status === 'error') {
     status = saveState.message;
   } else if (saveState.status === 'saved') {
     status = `Saved as “${saveState.roomName}”.`;
+  } else if (support === 'unsupported') {
+    status =
+      source === 'video'
+        ? measuring
+          ? 'Measuring the new video. These are the previous sizes.'
+          : 'Approximate sizes from video, usually within a few percent.'
+        : 'Plane detection is not available on this device. Record a video of the room, or enter the area by hand.';
   } else if (live) {
     status = 'Keep moving the phone slowly to grow the floor and walls.';
   } else if (source === 'video') {
@@ -53,8 +84,14 @@ const RoomScanPanel = ({ support, floorSqm, wallSqm, source, saveState, onSave }
     <View style={styles.panel}>
       <View style={styles.row}>
         <View style={styles.figures}>
-          <Text style={styles.figure}>Floor {formatArea(floorSqm)}</Text>
-          <Text style={styles.figure}>Walls {formatArea(wallSqm)}</Text>
+          <Text style={styles.figure}>
+            {focus === null ? `${label.all} ${formatArea(totalSqm)}` : `${label.one} ${formatSize(focus)}`}
+          </Text>
+          {showTotal ? (
+            <Text style={styles.total}>
+              {label.all} {formatArea(totalSqm)}
+            </Text>
+          ) : null}
         </View>
         <TouchableOpacity
           style={[styles.save, !canSave && styles.saveDisabled]}
@@ -91,13 +128,17 @@ const styles = StyleSheet.create({
   },
   figures: {
     flex: 1,
-    flexDirection: 'row',
-    gap: 16,
+    gap: 2,
   },
   figure: {
     color: theme.textPrimary,
     fontSize: 15,
     fontWeight: '700',
+  },
+  total: {
+    color: theme.textSecondary,
+    fontSize: 13,
+    fontWeight: '600',
   },
   save: {
     alignItems: 'center',

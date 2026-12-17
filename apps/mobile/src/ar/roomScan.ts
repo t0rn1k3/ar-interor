@@ -1,4 +1,4 @@
-import type { Json, NewRoomScan, RoomMeasurement } from '@ar-interior/shared-types';
+import type { Json, NewRoomScan, RoomMeasurement, WallSize } from '@ar-interior/shared-types';
 
 export type SurfaceKind = 'floor' | 'wall';
 
@@ -88,6 +88,38 @@ export interface ScanSummary {
   floorPlanes: number;
   wallPlanes: number;
 }
+
+/** Width and height of one surface, as shown for the kind being priced. */
+export interface SurfaceSize {
+  width: number;
+  height: number;
+  areaSqm: number;
+}
+
+/** The biggest counted plane of `kind`, which is the one the user is most likely looking at. */
+export const focusPlane = (planes: readonly DetectedPlane[], kind: SurfaceKind): DetectedPlane | null =>
+  floorAndWalls(planes)
+    .filter((plane) => plane.kind === kind)
+    .reduce<DetectedPlane | null>(
+      (largest, plane) => (largest === null || plane.areaSqm > largest.areaSqm ? plane : largest),
+      null,
+    );
+
+/** The floor's width × length, or the largest wall's width × height, from a video measurement. */
+export const focusSizeFromMeasurement = (
+  measurement: RoomMeasurement,
+  kind: SurfaceKind,
+): SurfaceSize | null => {
+  if (kind === 'floor') {
+    const { floor } = measurement;
+    return { width: floor.width_m, height: floor.length_m, areaSqm: floor.area_sqm };
+  }
+  const wall = measurement.walls.reduce<WallSize | null>(
+    (largest, next) => (largest === null || next.area_sqm > largest.area_sqm ? next : largest),
+    null,
+  );
+  return wall === null ? null : { width: wall.width_m, height: wall.height_m, areaSqm: wall.area_sqm };
+};
 
 const roundTenth = (value: number): number => Math.round(value * 10) / 10;
 

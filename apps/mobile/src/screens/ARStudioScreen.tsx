@@ -12,15 +12,17 @@ import {
 import {
   buildMeasuredRoomScan,
   buildRoomScan,
+  focusPlane,
+  focusSizeFromMeasurement,
   summarizeScan,
   type DetectedPlane,
   type SurfaceKind,
+  type SurfaceSize,
 } from '../ar/roomScan';
 import CameraModePicker, { type CameraLaunchMode } from '../components/ar/CameraModePicker';
 import CameraViewport from '../components/ar/CameraViewport';
 import FurnitureControls from '../components/ar/FurnitureControls';
 import FurnitureModelView from '../components/ar/FurnitureModelView';
-import RoomMeasurePanel from '../components/ar/RoomMeasurePanel';
 import RoomMeasureRecorder from '../components/ar/RoomMeasureRecorder';
 import RoomScanPanel, { type AreaSource, type SaveScanState } from '../components/ar/RoomScanPanel';
 import type { SurfaceMaterial } from '../components/ar/RoomScanView';
@@ -49,13 +51,15 @@ type MeasureState =
 /** Launch pop-ups come first; the camera only mounts once the flow reaches `active`. */
 type StudioStep = 'pickMode' | 'pickKind' | 'pickProduct' | 'active';
 
-// Keeps the recorder's button clear of the studio toolbar.
+// Keeps the recorder's button clear of the dock until the dock has been measured.
 const TOOLBAR_CLEARANCE = 96;
+// The dock's own `bottom` offset plus a gap above it.
+const DOCK_GAP = 28;
 
 type ARSupport = 'checking' | 'supported' | 'unsupported';
 
 // The wall scanner is a native module Expo Go does not include. Load it only
-// for Surfaces mode, so Measure mode can run in Expo Go on a phone.
+// for Surfaces mode; without it, Surfaces falls back to measuring from video.
 const useARSupport = (enabled: boolean): ARSupport => {
   const [support, setSupport] = useState<ARSupport>('checking');
 
@@ -132,7 +136,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
   const [measureState, setMeasureState] = useState<MeasureState>({ status: 'idle' });
   // Kept apart from `measureState` so the last result stays usable while a new video is measured.
   const [measurement, setMeasurement] = useState<RoomMeasurement | null>(null);
-  const [measureSaveState, setMeasureSaveState] = useState<SaveScanState>({ status: 'idle' });
+  const [dockHeight, setDockHeight] = useState(0);
   const measureAbort = useRef<AbortController | null>(null);
 
   useEffect(() => () => measureAbort.current?.abort(), []);
@@ -180,6 +184,16 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
     ? summary.wallAreaSqm
     : (measurement?.wall_area_sqm ?? roomScan?.wall_area_sqm ?? null);
   const scannedSqm = surfaceKind === 'floor' ? floorSqm : surfaceKind === 'wall' ? wallSqm : null;
+  const focus = useMemo<SurfaceSize | null>(() => {
+    if (surfaceKind === null) {
+      return null;
+    }
+    if (live) {
+      const plane = focusPlane(planes, surfaceKind);
+      return plane === null ? null : { width: plane.width, height: plane.height, areaSqm: plane.areaSqm };
+    }
+    return measurement === null ? null : focusSizeFromMeasurement(measurement, surfaceKind);
+  }, [live, planes, measurement, surfaceKind]);
   const scanDrivesArea = usingScan && scannedSqm !== null;
   const measuredSqm = scanDrivesArea ? scannedSqm.toFixed(1) : typedSqm;
 
@@ -212,24 +226,20 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
       return;
     }
     const roomName = `Room measured ${new Date().toLocaleDateString()}`;
-    setMeasureSaveState({ status: 'saving' });
+    setSaveState({ status: 'saving' });
     try {
       await saveRoomScan(buildMeasuredRoomScan(roomName, measurement));
-      setMeasureSaveState({ status: 'saved', roomName });
+      setSaveState({ status: 'saved', roomName });
     } catch (error) {
-      setMeasureSaveState({
+      setSaveState({
         status: 'error',
         message: error instanceof Error ? error.message : 'Could not save the room measurement.',
       });
     }
   };
 
-  const onPriceMaterials = () => {
-    setUsingScan(true);
-    setMode('surfaces');
-    if (surfaceKind === null) {
-      setStep('pickKind');
-    }
+  const onSave = () => {
+    void (live ? onSaveScan() : onSaveMeasurement());
   };
 
   const onPickMode = (next: CameraLaunchMode) => {
@@ -274,7 +284,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
         signal: controller.signal,
       });
       setMeasurement(result);
-      setMeasureSaveState({ status: 'idle' });
+      setSaveState({ status: 'idle' });
       setUsingScan(true);
       setMeasureState({ status: 'done' });
     } catch (error) {
@@ -311,18 +321,18 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
         onBack={() => setStep('pickKind')}
       />
 
-      {!active ? null : mode === 'measure' ? (
+      {!active ? null : NativeRoomScan !== null ? (
+        <NativeRoomScan activeKind={surfaceKind} material={material} onPlanesChange={onPlanesChange} />
+      ) : mode === 'surfaces' && arSupport === 'checking' ? null : mode === 'surfaces' ? (
         <RoomMeasureRecorder
           busy={measuring}
           status={measureStatusText(measureState)}
-          bottomInset={TOOLBAR_CLEARANCE}
+          bottomInset={dockHeight > 0 ? dockHeight + DOCK_GAP : TOOLBAR_CLEARANCE}
           onRecorded={(uri) => {
             void onRoomVideo(uri);
           }}
         />
-      ) : NativeRoomScan !== null ? (
-        <NativeRoomScan activeKind={surfaceKind} material={material} onPlanesChange={onPlanesChange} />
-      ) : mode === 'surfaces' && arSupport === 'checking' ? null : (
+      ) : (
         <CameraViewport />
       )}
 
@@ -361,30 +371,21 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
             <Text style={styles.topButtonText}>Cart</Text>
           </TouchableOpacity>
         </View>
-        {active && mode === 'measure' && measurement !== null ? (
-          <RoomMeasurePanel
-            result={measurement}
-            remeasuring={measuring}
-            saveState={measureSaveState}
-            onSave={() => {
-              void onSaveMeasurement();
-            }}
-            onPriceMaterials={onPriceMaterials}
-          />
-        ) : null}
         {active && mode === 'surfaces' ? (
           <RoomScanPanel
             support={arSupport}
-            floorSqm={floorSqm}
-            wallSqm={wallSqm}
+            kind={surfaceKind}
+            focus={focus}
+            totalSqm={scannedSqm}
             source={areaSource}
+            measuring={measuring}
             saveState={saveState}
-            onSave={onSaveScan}
+            onSave={onSave}
           />
         ) : null}
       </View>
 
-      <View style={styles.dock}>
+      <View style={styles.dock} onLayout={(event) => setDockHeight(event.nativeEvent.layout.height)}>
         {!active ? null : mode === 'furniture' ? (
           <FurnitureControls
             listings={furniture}
