@@ -2,22 +2,38 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   PanResponder,
+  Pressable,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
+  type GestureResponderEvent,
   type LayoutChangeEvent,
 } from 'react-native';
-import { estimateWallSize, isConvex, moveCorner, rectQuad, type Quad } from '../../ar/wallQuad';
+import {
+  coverMapping,
+  estimateWallSize,
+  imageToView,
+  isConvex,
+  moveCorner,
+  rectQuad,
+  viewToImage,
+  type CoverMapping,
+  type Point,
+  type Quad,
+} from '../../ar/wallQuad';
 import type { WallpaperPattern } from '../../data/surfaceProducts';
+import { segmentWall, type WallMaps } from '../../services/wallSegmentation';
 import { theme } from '../../theme/theme';
-import WallpaperOverlay from './WallpaperOverlay';
+import WallpaperOverlay, { createWallMapTexture } from './WallpaperOverlay';
 
 const HANDLE_SIZE = 44;
 const CONTROLS_HEIGHT = 52;
 const MARGIN = 24;
+const TAP_SLOP = 12;
 
 type WallpaperPreviewProps = {
   swatch: string;
@@ -31,6 +47,17 @@ type WallpaperPreviewProps = {
 
 type Size = { width: number; height: number };
 
+type ImageQuad = readonly [Point, Point, Point, Point];
+
+/** A detected wall whose outline the user can still drag. Corners are fractions of the photo. */
+type EditableWall = {
+  id: number;
+  corners: ImageQuad;
+  areaFraction: number;
+};
+
+type CoverMode = 'all' | 'this';
+
 type CornerHandleProps = {
   index: number;
   x: number;
@@ -38,6 +65,73 @@ type CornerHandleProps = {
   onGrab: () => void;
   onDrag: (index: number, dx: number, dy: number) => void;
 };
+
+const asQuad = (points: readonly Point[]): Quad => points as unknown as Quad;
+
+const asImageQuad = (points: readonly Point[]): ImageQuad => points as unknown as ImageQuad;
+
+const wallsFromMaps = (maps: WallMaps): EditableWall[] =>
+  maps.walls.map((wall) => ({
+    id: wall.id,
+    corners: asImageQuad(wall.corners),
+    areaFraction: wall.area_fraction,
+  }));
+
+const toViewQuad = (corners: ImageQuad, cover: CoverMapping): Quad =>
+  asQuad(corners.map((corner) => imageToView(cover, corner)));
+
+const toImageQuad = (quad: Quad, cover: CoverMapping): ImageQuad =>
+  asImageQuad(quad.map((corner) => viewToImage(cover, corner)));
+
+/** Keep a handle on screen when its corner sits outside the frozen photo's crop. */
+const handlePoint = (point: Point, view: Size): Point => {
+  const inset = HANDLE_SIZE / 2;
+  return {
+    x: Math.min(Math.max(point.x, inset), view.width - inset),
+    y: Math.min(Math.max(point.y, inset), view.height - inset),
+  };
+};
+
+const sampleLabel = (maps: WallMaps, cover: CoverMapping, viewPoint: Point): number => {
+  const image = viewToImage(cover, viewPoint);
+  const x = Math.min(Math.max(Math.floor(image.x * maps.width), 0), maps.width - 1);
+  const y = Math.min(Math.max(Math.floor(image.y * maps.height), 0), maps.height - 1);
+  return maps.labels[y * maps.width + x] ?? 0;
+};
+
+const labelsForCover = (maps: WallMaps, coverMode: CoverMode, selectedId: number | null): Uint8Array => {
+  if (coverMode !== 'this' || selectedId === null) {
+    return maps.labels;
+  }
+  const filtered = new Uint8Array(maps.labels.length);
+  for (let index = 0; index < maps.labels.length; index += 1) {
+    filtered[index] = maps.labels[index] === selectedId ? selectedId : 0;
+  }
+  return filtered;
+};
+
+const outlinesForOverlay = (walls: readonly EditableWall[], cover: CoverMapping): Quad[] => {
+  const maxId = walls.reduce((highest, wall) => Math.max(highest, wall.id), 0);
+  const outlines: Quad[] = [];
+  for (let id = 1; id <= maxId; id += 1) {
+    const wall = walls.find((candidate) => candidate.id === id);
+    outlines.push(wall === undefined ? rectQuad(0, 0, 0, 0) : toViewQuad(wall.corners, cover));
+  }
+  return outlines;
+};
+
+const largestWallId = (walls: readonly EditableWall[]): number | null => {
+  let best: EditableWall | null = null;
+  for (const wall of walls) {
+    if (best === null || wall.areaFraction > best.areaFraction) {
+      best = wall;
+    }
+  }
+  return best?.id ?? null;
+};
+
+const messageFrom = (error: unknown): string =>
+  error instanceof Error ? error.message : 'Could not find the walls in this photo.';
 
 const CornerHandle = ({ index, x, y, onGrab, onDrag }: CornerHandleProps) => {
   const responder = useMemo(
@@ -68,19 +162,49 @@ const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }:
   const focused = useIsFocused();
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const [ready, setReady] = useState(false);
   const [frozenUri, setFrozenUri] = useState<string | null>(null);
   const [freezing, setFreezing] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const [findError, setFindError] = useState<string | null>(null);
+  const [maps, setMaps] = useState<WallMaps | null>(null);
+  const [walls, setWalls] = useState<EditableWall[]>([]);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [coverMode, setCoverMode] = useState<CoverMode>('all');
   const [editing, setEditing] = useState(true);
   const [view, setView] = useState<Size | null>(null);
   const [quad, setQuad] = useState<Quad | null>(null);
   const quadRef = useRef<Quad | null>(null);
+  const wallsRef = useRef<EditableWall[]>([]);
+  const selectedIdRef = useRef<number | null>(null);
+  const mapsRef = useRef<WallMaps | null>(null);
+  const viewRef = useRef<Size | null>(null);
   const dragStart = useRef<Quad | null>(null);
+  const tapStart = useRef<Point | null>(null);
+  const originalWalls = useRef<EditableWall[]>([]);
   const showCamera = focused && permission?.granted === true && frozenUri === null;
+  const masked = maps !== null && walls.length > 0;
 
   useEffect(() => {
     quadRef.current = quad;
   }, [quad]);
+
+  useEffect(() => {
+    wallsRef.current = walls;
+  }, [walls]);
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+
+  useEffect(() => {
+    mapsRef.current = maps;
+  }, [maps]);
+
+  useEffect(() => {
+    viewRef.current = view;
+  }, [view]);
 
   const defaultQuad = useCallback(
     (size: Size): Quad => {
@@ -91,6 +215,66 @@ const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }:
     [topInset, bottomInset],
   );
 
+  const cover = useMemo(
+    () => (maps === null || view === null ? null : coverMapping(maps, view)),
+    [maps, view],
+  );
+
+  const selectedWall = walls.find((wall) => wall.id === selectedId) ?? null;
+  const selectedQuad = selectedWall !== null && cover !== null ? toViewQuad(selectedWall.corners, cover) : null;
+  const overlayQuad = selectedQuad ?? quad;
+  const overlayOutlines = useMemo(
+    () => (cover === null ? undefined : outlinesForOverlay(walls, cover)),
+    [cover, walls],
+  );
+
+  const cancelDetection = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setFinding(false);
+  }, []);
+
+  const clearDetection = useCallback(() => {
+    cancelDetection();
+    setFindError(null);
+    setMaps(null);
+    setWalls([]);
+    originalWalls.current = [];
+    setSelectedId(null);
+    setCoverMode('all');
+  }, [cancelDetection]);
+
+  useEffect(
+    () => () => {
+      abortRef.current?.abort();
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!focused) {
+      abortRef.current?.abort();
+    }
+  }, [focused]);
+
+  const textures = useMemo(() => {
+    if (maps === null) {
+      return null;
+    }
+    return {
+      labels: createWallMapTexture(labelsForCover(maps, coverMode, selectedId), maps.width, maps.height),
+      shading: createWallMapTexture(maps.shading, maps.width, maps.height),
+    };
+  }, [maps, coverMode, selectedId]);
+
+  useEffect(
+    () => () => {
+      textures?.labels.dispose();
+      textures?.shading.dispose();
+    },
+    [textures],
+  );
+
   const onLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
     setView({ width, height });
@@ -98,31 +282,92 @@ const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }:
   };
 
   const onGrab = useCallback(() => {
+    const currentMaps = mapsRef.current;
+    const currentView = viewRef.current;
+    const currentSelected = selectedIdRef.current;
+    if (currentMaps !== null && currentView !== null && currentSelected !== null) {
+      const wall = wallsRef.current.find((candidate) => candidate.id === currentSelected);
+      dragStart.current = wall === undefined ? null : toViewQuad(wall.corners, coverMapping(currentMaps, currentView));
+      return;
+    }
     dragStart.current = quadRef.current;
   }, []);
 
-  const onDrag = useCallback(
-    (index: number, dx: number, dy: number) => {
-      const start = dragStart.current;
-      if (start === null || view === null) {
+  const onDrag = useCallback((index: number, dx: number, dy: number) => {
+    const start = dragStart.current;
+    const currentView = viewRef.current;
+    if (start === null || currentView === null) {
+      return;
+    }
+    const corner = start[index];
+    const currentMaps = mapsRef.current;
+    const selected = selectedIdRef.current;
+    const slack = currentMaps === null ? 0 : HANDLE_SIZE;
+    const nextPoint = {
+      x: Math.min(Math.max(corner.x + dx, -slack), currentView.width + slack),
+      y: Math.min(Math.max(corner.y + dy, -slack), currentView.height + slack),
+    };
+    const next = moveCorner(start, index, nextPoint);
+    if (!isConvex(next)) {
+      return;
+    }
+    if (currentMaps !== null && selected !== null) {
+      const nextCover = coverMapping(currentMaps, currentView);
+      setWalls((current) =>
+        current.map((wall) => (wall.id === selected ? { ...wall, corners: toImageQuad(next, nextCover) } : wall)),
+      );
+      return;
+    }
+    setQuad(next);
+  }, []);
+
+  const applyDetection = (found: WallMaps) => {
+    const nextWalls = wallsFromMaps(found);
+    originalWalls.current = nextWalls.map((wall) => ({ ...wall, corners: asImageQuad(wall.corners) }));
+    setMaps(found);
+    setWalls(nextWalls);
+    setSelectedId(null);
+    setCoverMode('all');
+    setEditing(false);
+    setFindError(null);
+  };
+
+  const detectWalls = async (photoUri: string) => {
+    cancelDetection();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setFinding(true);
+    setFindError(null);
+    setMaps(null);
+    setWalls([]);
+    setSelectedId(null);
+    setCoverMode('all');
+    try {
+      const found = await segmentWall(photoUri, controller.signal);
+      if (controller.signal.aborted) {
         return;
       }
-      const corner = start[index];
-      const next = moveCorner(start, index, {
-        x: Math.min(Math.max(corner.x + dx, 0), view.width),
-        y: Math.min(Math.max(corner.y + dy, 0), view.height),
-      });
-      if (isConvex(next)) {
-        setQuad(next);
+      applyDetection(found);
+    } catch (error) {
+      if (controller.signal.aborted) {
+        return;
       }
-    },
-    [view],
-  );
+      setFindError(messageFrom(error));
+      setEditing(true);
+    } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setFinding(false);
+      }
+    }
+  };
 
   const onFreeze = async () => {
     if (frozenUri !== null) {
+      clearDetection();
       setFrozenUri(null);
       setReady(false);
+      setEditing(true);
       return;
     }
     const camera = cameraRef.current;
@@ -133,6 +378,7 @@ const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }:
     try {
       const photo = await camera.takePictureAsync({ quality: 0.7, shutterSound: false });
       setFrozenUri(photo.uri);
+      void detectWalls(photo.uri);
     } catch (error) {
       console.warn('Could not freeze the camera frame', error);
     } finally {
@@ -140,10 +386,68 @@ const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }:
     }
   };
 
+  const onTapWall = (event: GestureResponderEvent) => {
+    const currentMaps = mapsRef.current;
+    const currentView = viewRef.current;
+    const start = tapStart.current;
+    tapStart.current = null;
+    if (currentMaps === null || currentView === null || start === null) {
+      return;
+    }
+    const { locationX, locationY } = event.nativeEvent;
+    if (Math.hypot(locationX - start.x, locationY - start.y) > TAP_SLOP) {
+      return;
+    }
+    const hit = sampleLabel(currentMaps, coverMapping(currentMaps, currentView), { x: locationX, y: locationY });
+    if (hit === 0) {
+      setSelectedId(null);
+      setEditing(false);
+      return;
+    }
+    setSelectedId(hit);
+    setEditing(true);
+  };
+
+  const selectThisWall = () => {
+    const id = selectedId ?? largestWallId(walls);
+    if (id === null) {
+      return;
+    }
+    setSelectedId(id);
+    setCoverMode('this');
+    setEditing(true);
+  };
+
+  const resetOutline = () => {
+    if (view === null) {
+      return;
+    }
+    if (maps !== null) {
+      setWalls(originalWalls.current.map((wall) => ({ ...wall, corners: asImageQuad(wall.corners) })));
+      return;
+    }
+    setQuad(defaultQuad(view));
+  };
+
   const wallSize = useMemo(
-    () => (quad === null ? null : estimateWallSize(quad, wallSizeM)),
-    [quad, wallSizeM],
+    () => (overlayQuad === null ? null : estimateWallSize(overlayQuad, wallSizeM)),
+    [overlayQuad, wallSizeM],
   );
+
+  const handleQuad = masked ? (editing ? selectedQuad : null) : editing ? quad : null;
+  const showHandles = handleQuad !== null && view !== null && !finding;
+
+  let status: string | null = null;
+  if (finding) {
+    status = 'Finding walls…';
+  } else if (findError !== null) {
+    status = `${findError} Drag the four dots onto the wall corners instead.`;
+  } else if (masked) {
+    status =
+      walls.length === 1
+        ? 'Wall found. Tap it to adjust the corners.'
+        : 'Walls found. Tap a wall to adjust it.';
+  }
 
   if (permission?.granted !== true) {
     return (
@@ -185,29 +489,60 @@ const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }:
         <Image source={{ uri: frozenUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
       ) : null}
 
-      {view !== null && quad !== null && wallSize !== null ? (
+      {view !== null && overlayQuad !== null && wallSize !== null && !finding ? (
         <WallpaperOverlay
-          quad={quad}
+          quad={overlayQuad}
           view={view}
           wallSizeM={wallSize}
           swatch={swatch}
           pattern={pattern}
-          showOutline={editing}
+          showOutline={editing && (!masked || selectedQuad !== null)}
+          labels={masked ? textures?.labels ?? null : null}
+          shading={masked ? textures?.shading ?? null : null}
+          outlines={masked ? overlayOutlines : undefined}
         />
       ) : null}
 
-      {editing && quad !== null
-        ? quad.map((corner, index) => (
-            <CornerHandle
-              key={index}
-              index={index}
-              x={corner.x}
-              y={corner.y}
-              onGrab={onGrab}
-              onDrag={onDrag}
-            />
-          ))
+      {masked && !finding ? (
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPressIn={(event) => {
+            tapStart.current = { x: event.nativeEvent.locationX, y: event.nativeEvent.locationY };
+          }}
+          onPress={onTapWall}
+          accessibilityRole="button"
+          accessibilityLabel="Select a wall to adjust its corners"
+        />
+      ) : null}
+
+      {showHandles && handleQuad !== null && view !== null
+        ? handleQuad.map((corner, index) => {
+            const shown = handlePoint(corner, view);
+            return (
+              <CornerHandle
+                key={index}
+                index={index}
+                x={shown.x}
+                y={shown.y}
+                onGrab={onGrab}
+                onDrag={onDrag}
+              />
+            );
+          })
         : null}
+
+      {finding ? (
+        <View style={styles.finding} pointerEvents="none">
+          <ActivityIndicator color="#F8F7F4" />
+          <Text style={styles.findingText}>Finding walls…</Text>
+        </View>
+      ) : null}
+
+      {status !== null ? (
+        <View style={[styles.statusWrap, { bottom: bottomInset + CONTROLS_HEIGHT }]} pointerEvents="none">
+          <Text style={styles.status}>{status}</Text>
+        </View>
+      ) : null}
 
       <View style={[styles.controls, { bottom: bottomInset }]}>
         <ControlButton
@@ -220,21 +555,47 @@ const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }:
             void onFreeze();
           }}
         />
-        <ControlButton
-          label="Fill"
-          accessibilityLabel="Cover the whole screen, for when the wall fills the view"
-          onPress={() => view !== null && setQuad(rectQuad(0, 0, view.width, view.height))}
-        />
+        {masked ? (
+          <ControlButton
+            label={coverMode === 'all' ? 'All walls' : 'This wall'}
+            accessibilityLabel={
+              coverMode === 'all' ? 'Cover only the selected wall' : 'Cover every detected wall'
+            }
+            disabled={finding}
+            onPress={() => {
+              if (coverMode === 'all') {
+                selectThisWall();
+              } else {
+                setCoverMode('all');
+              }
+            }}
+          />
+        ) : (
+          <ControlButton
+            label="Fill"
+            accessibilityLabel="Cover the whole screen, for when the wall fills the view"
+            disabled={finding}
+            onPress={() => view !== null && setQuad(rectQuad(0, 0, view.width, view.height))}
+          />
+        )}
         <ControlButton
           label="Reset"
           accessibilityLabel="Reset the wall outline"
-          onPress={() => view !== null && setQuad(defaultQuad(view))}
+          disabled={finding}
+          onPress={resetOutline}
         />
         <ControlButton
           label={editing ? 'Done' : 'Adjust'}
           accessibilityLabel={editing ? 'Hide the corner handles' : 'Show the corner handles'}
           primary
-          onPress={() => setEditing((current) => !current)}
+          disabled={finding}
+          onPress={() => {
+            if (!editing && masked && selectedId === null) {
+              const id = largestWallId(walls);
+              setSelectedId(id);
+            }
+            setEditing((current) => !current);
+          }}
         />
       </View>
     </View>
@@ -281,6 +642,38 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     height: 22,
     width: 22,
+  },
+  finding: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(42, 42, 40, 0.45)',
+    bottom: 0,
+    gap: 10,
+    justifyContent: 'center',
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    top: 0,
+  },
+  findingText: {
+    color: '#F8F7F4',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  statusWrap: {
+    left: 16,
+    position: 'absolute',
+    right: 16,
+  },
+  status: {
+    backgroundColor: 'rgba(248, 247, 244, 0.92)',
+    borderRadius: 12,
+    color: theme.textPrimary,
+    fontSize: 13,
+    fontWeight: '600',
+    overflow: 'hidden',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    textAlign: 'center',
   },
   controls: {
     flexDirection: 'row',

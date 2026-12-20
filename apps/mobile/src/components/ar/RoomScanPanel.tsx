@@ -73,7 +73,7 @@ const RoomScanPanel = ({
   } else if (saveState.status === 'saved') {
     status = `Saved as “${saveState.roomName}”.`;
   } else if (wallPreview?.active === true) {
-    status = 'Point at the wall and drag the four dots onto its corners. Freeze the frame to keep it lined up.';
+    status = 'Point at the wall and tap Freeze. Walls are found automatically.';
   } else if (support === 'unsupported') {
     status =
       source === 'video'
