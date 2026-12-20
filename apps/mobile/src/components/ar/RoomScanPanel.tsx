@@ -1,5 +1,6 @@
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type { SurfaceKind, SurfaceSize } from '../../ar/roomScan';
+import { useI18n } from '../../i18n/I18nProvider';
 import { theme } from '../../theme/theme';
 import type { ARSupport } from './RoomScanView';
 
@@ -37,11 +38,6 @@ const formatArea = (value: number | null): string => (value === null ? '–' : `
 const formatSize = (size: SurfaceSize): string =>
   `${size.width.toFixed(1)} m × ${size.height.toFixed(1)} m · ${size.areaSqm.toFixed(1)} m²`;
 
-const KIND_LABEL: Record<SurfaceKind, { one: string; all: string }> = {
-  floor: { one: 'Floor', all: 'All floor' },
-  wall: { one: 'Wall', all: 'All walls' },
-};
-
 const RoomScanPanel = ({
   support,
   kind,
@@ -55,40 +51,46 @@ const RoomScanPanel = ({
   onChangeProduct,
   wallPreview,
 }: RoomScanPanelProps) => {
+  const { t, te } = useI18n();
   const saving = saveState.status === 'saving';
   const live = source === 'live';
   const canSave =
     !saving &&
     !measuring &&
     ((support === 'supported' && live) || (source === 'video' && saveState.status !== 'saved'));
-  const label = kind === null ? { one: 'Surface', all: 'All surfaces' } : KIND_LABEL[kind];
+  const label =
+    kind === 'floor'
+      ? { one: t('scanPanel.floor'), all: t('scanPanel.allFloor') }
+      : kind === 'wall'
+        ? { one: t('scanPanel.wall'), all: t('scanPanel.allWalls') }
+        : { one: t('scanPanel.surface'), all: t('scanPanel.allSurfaces') };
   // A lone plane's total is its own area, so only show the total once it adds something.
   const showTotal = focus !== null && totalSqm !== null && totalSqm - focus.areaSqm >= 0.05;
 
   let status: string;
   if (support === 'checking') {
-    status = 'Checking AR support…';
+    status = t('scanPanel.checking');
   } else if (saveState.status === 'error') {
-    status = saveState.message;
+    status = te(saveState.message);
   } else if (saveState.status === 'saved') {
-    status = `Saved as “${saveState.roomName}”.`;
+    status = t('scanPanel.savedAs', { name: saveState.roomName });
   } else if (wallPreview?.active === true) {
-    status = 'Point at the wall and tap Freeze. Walls are found automatically.';
+    status = t('scanPanel.previewHint');
   } else if (support === 'unsupported') {
     status =
       source === 'video'
         ? measuring
-          ? 'Measuring the new video. These are the previous sizes.'
-          : 'Approximate sizes from video, usually within a few percent.'
-        : 'Plane detection is not available on this device. Record a video of the room, or enter the area by hand.';
+          ? t('scanPanel.measuringNew')
+          : t('scanPanel.videoApprox')
+        : t('scanPanel.noPlanes');
   } else if (live) {
-    status = 'Keep moving the phone slowly to grow the floor and walls.';
+    status = t('scanPanel.keepMoving');
   } else if (source === 'video') {
-    status = 'Using the room measured from video. Point the camera at the floor to scan instead.';
+    status = t('scanPanel.usingVideo');
   } else if (source === 'saved') {
-    status = 'Showing your last saved scan. Point the camera at the floor to rescan.';
+    status = t('scanPanel.usingSaved');
   } else {
-    status = 'Point the camera at the floor, then at each wall.';
+    status = t('scanPanel.pointFloor');
   }
 
   return (
@@ -110,12 +112,12 @@ const RoomScanPanel = ({
           disabled={!canSave}
           accessibilityRole="button"
           accessibilityState={{ disabled: !canSave, busy: saving }}
-          accessibilityLabel="Save room scan"
+          accessibilityLabel={t('scanPanel.saveScanA11y')}
         >
           {saving ? (
             <ActivityIndicator color={theme.surface} size="small" />
           ) : (
-            <Text style={styles.saveText}>Save scan</Text>
+            <Text style={styles.saveText}>{t('scanPanel.saveScan')}</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -124,26 +126,26 @@ const RoomScanPanel = ({
           style={styles.action}
           onPress={onChangeKind}
           accessibilityRole="button"
-          accessibilityLabel="Switch between floor and wall"
+          accessibilityLabel={t('scanPanel.switchKindA11y')}
         >
-          <Text style={styles.actionText}>Floor / Wall</Text>
+          <Text style={styles.actionText}>{t('scanPanel.switchKind')}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.action}
           onPress={onChangeProduct}
           accessibilityRole="button"
-          accessibilityLabel="Change product"
+          accessibilityLabel={t('scanPanel.changeProduct')}
         >
-          <Text style={styles.actionText}>Change product</Text>
+          <Text style={styles.actionText}>{t('scanPanel.changeProduct')}</Text>
         </TouchableOpacity>
         {wallPreview !== null ? (
           <TouchableOpacity
             style={styles.action}
             onPress={wallPreview.onToggle}
             accessibilityRole="button"
-            accessibilityLabel={wallPreview.active ? 'Record a video to measure the room' : 'Preview the wallpaper on a wall'}
+            accessibilityLabel={wallPreview.active ? t('scanPanel.measureA11y') : t('scanPanel.previewA11y')}
           >
-            <Text style={styles.actionText}>{wallPreview.active ? 'Measure' : 'Preview'}</Text>
+            <Text style={styles.actionText}>{wallPreview.active ? t('scanPanel.measure') : t('scanPanel.preview')}</Text>
           </TouchableOpacity>
         ) : null}
       </View>

@@ -8,7 +8,14 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true
+      }
+    },
+    "locales": {
+      "en": "./locales/en.json",
+      "ka": "./locales/ka.json"
     },
     "android": {
       "adaptiveIcon": {
@@ -59,6 +66,12 @@
           "android": {
             "usesCleartextTraffic": true
           }
+        }
+      ],
+      [
+        "expo-localization",
+        {
+          "supportedLocales": ["en", "ka"]
         }
       ]
     ],

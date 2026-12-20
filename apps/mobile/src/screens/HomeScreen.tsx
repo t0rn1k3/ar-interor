@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import CategoryPills, { type CategoryFilter } from '../components/CategoryPills';
 import CreditsBadge from '../components/CreditsBadge';
+import LanguageSwitch from '../components/LanguageSwitch';
 import ProductCard from '../components/ProductCard';
+import { useI18n } from '../i18n/I18nProvider';
 import { useStudioState } from '../state/StudioState';
 import { theme } from '../theme/theme';
 
@@ -13,6 +15,7 @@ type HomeScreenProps = {
 
 const HomeScreen = ({ onStartScan, onOpenCart }: HomeScreenProps) => {
   const { credits, catalog, catalogState, reloadCatalog } = useStudioState();
+  const { locale, t, te } = useI18n();
   const [filter, setFilter] = useState<CategoryFilter>('all');
 
   const listings = useMemo(
@@ -30,22 +33,23 @@ const HomeScreen = ({ onStartScan, onOpenCart }: HomeScreenProps) => {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerText}>AR Interior</Text>
+        <Text style={styles.headerText}>{t('app.name')}</Text>
         <View style={styles.headerActions}>
+          <LanguageSwitch />
           <TouchableOpacity
             onPress={onOpenCart}
             accessibilityRole="button"
-            accessibilityLabel="Open cart"
+            accessibilityLabel={t('home.openCart')}
           >
-            <Text style={styles.headerAction}>Cart</Text>
+            <Text style={styles.headerAction}>{t('common.cart')}</Text>
           </TouchableOpacity>
           <CreditsBadge credits={credits} />
         </View>
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.kicker}>Scandinavian collection</Text>
-        <Text style={styles.heading}>Pieces for a quiet room</Text>
+        <Text style={[styles.kicker, locale === 'en' && styles.kickerUpper]}>{t('home.kicker')}</Text>
+        <Text style={styles.heading}>{t('home.heading')}</Text>
         <CategoryPills
           categories={catalog.categories}
           selected={filter}
@@ -56,13 +60,13 @@ const HomeScreen = ({ onStartScan, onOpenCart }: HomeScreenProps) => {
         ) : null}
         {catalogState.status === 'error' ? (
           <View style={styles.status}>
-            <Text style={styles.statusText}>{catalogState.message}</Text>
+            <Text style={styles.statusText}>{te(catalogState.message)}</Text>
             <TouchableOpacity
               onPress={reloadCatalog}
               accessibilityRole="button"
-              accessibilityLabel="Retry loading the catalog"
+              accessibilityLabel={t('home.retryCatalog')}
             >
-              <Text style={styles.headerAction}>Try again</Text>
+              <Text style={styles.headerAction}>{t('common.tryAgain')}</Text>
             </TouchableOpacity>
           </View>
         ) : null}
@@ -82,9 +86,9 @@ const HomeScreen = ({ onStartScan, onOpenCart }: HomeScreenProps) => {
           style={styles.ctaButton}
           onPress={onStartScan}
           accessibilityRole="button"
-          accessibilityLabel="Start AR room scan"
+          accessibilityLabel={t('home.startScanA11y')}
         >
-          <Text style={styles.ctaButtonText}>Start AR Room Scan</Text>
+          <Text style={styles.ctaButtonText}>{t('home.startScan')}</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -104,6 +108,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: theme.spacing,
     paddingVertical: 12,
+    gap: 8,
   },
   headerText: {
     color: theme.textPrimary,
@@ -114,6 +119,7 @@ const styles = StyleSheet.create({
   headerActions: {
     alignItems: 'center',
     flexDirection: 'row',
+    flexShrink: 0,
     gap: 8,
   },
   headerAction: {
@@ -132,6 +138,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
     letterSpacing: 0.4,
     marginBottom: 4,
+  },
+  kickerUpper: {
     textTransform: 'uppercase',
   },
   heading: {

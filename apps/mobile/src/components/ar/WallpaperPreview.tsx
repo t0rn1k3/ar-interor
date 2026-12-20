@@ -26,6 +26,7 @@ import {
   type Quad,
 } from '../../ar/wallQuad';
 import type { WallpaperPattern } from '../../data/surfaceProducts';
+import { useI18n } from '../../i18n/I18nProvider';
 import { segmentWall, type WallMaps } from '../../services/wallSegmentation';
 import { theme } from '../../theme/theme';
 import WallpaperOverlay, { createWallMapTexture } from './WallpaperOverlay';
@@ -130,10 +131,8 @@ const largestWallId = (walls: readonly EditableWall[]): number | null => {
   return best?.id ?? null;
 };
 
-const messageFrom = (error: unknown): string =>
-  error instanceof Error ? error.message : 'Could not find the walls in this photo.';
-
 const CornerHandle = ({ index, x, y, onGrab, onDrag }: CornerHandleProps) => {
+  const { t } = useI18n();
   const responder = useMemo(
     () =>
       PanResponder.create({
@@ -151,7 +150,7 @@ const CornerHandle = ({ index, x, y, onGrab, onDrag }: CornerHandleProps) => {
       {...responder.panHandlers}
       style={[styles.handle, { left: x - HANDLE_SIZE / 2, top: y - HANDLE_SIZE / 2 }]}
       accessibilityRole="adjustable"
-      accessibilityLabel={`Wall corner ${index + 1}`}
+      accessibilityLabel={t('wallpaper.corner', { n: index + 1 })}
     >
       <View style={styles.handleDot} />
     </View>
@@ -159,6 +158,7 @@ const CornerHandle = ({ index, x, y, onGrab, onDrag }: CornerHandleProps) => {
 };
 
 const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }: WallpaperPreviewProps) => {
+  const { t, te } = useI18n();
   const focused = useIsFocused();
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
@@ -352,7 +352,7 @@ const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }:
       if (controller.signal.aborted) {
         return;
       }
-      setFindError(messageFrom(error));
+      setFindError(error instanceof Error ? error.message : t('wallpaper.findFailed'));
       setEditing(true);
     } finally {
       if (abortRef.current === controller) {
@@ -439,14 +439,11 @@ const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }:
 
   let status: string | null = null;
   if (finding) {
-    status = 'Finding walls…';
+    status = t('wallpaper.finding');
   } else if (findError !== null) {
-    status = `${findError} Drag the four dots onto the wall corners instead.`;
+    status = t('wallpaper.dragCorners', { error: te(findError) });
   } else if (masked) {
-    status =
-      walls.length === 1
-        ? 'Wall found. Tap it to adjust the corners.'
-        : 'Walls found. Tap a wall to adjust it.';
+    status = walls.length === 1 ? t('wallpaper.wallFound') : t('wallpaper.wallsFound');
   }
 
   if (permission?.granted !== true) {
@@ -454,9 +451,7 @@ const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }:
       <View style={styles.viewport}>
         <View style={styles.permission}>
           <Text style={styles.permissionText}>
-            {permission === null
-              ? 'Opening the camera…'
-              : 'Previewing wallpaper needs the camera so you can see it on your wall.'}
+            {permission === null ? t('common.openingCamera') : t('wallpaper.needsCamera')}
           </Text>
           {permission !== null && permission.granted === false ? (
             <TouchableOpacity
@@ -465,9 +460,9 @@ const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }:
                 void requestPermission();
               }}
               accessibilityRole="button"
-              accessibilityLabel="Enable camera"
+              accessibilityLabel={t('common.enableCamera')}
             >
-              <Text style={styles.permissionButtonText}>Enable camera</Text>
+              <Text style={styles.permissionButtonText}>{t('common.enableCamera')}</Text>
             </TouchableOpacity>
           ) : null}
         </View>
@@ -511,7 +506,7 @@ const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }:
           }}
           onPress={onTapWall}
           accessibilityRole="button"
-          accessibilityLabel="Select a wall to adjust its corners"
+          accessibilityLabel={t('wallpaper.selectWall')}
         />
       ) : null}
 
@@ -534,7 +529,7 @@ const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }:
       {finding ? (
         <View style={styles.finding} pointerEvents="none">
           <ActivityIndicator color="#F8F7F4" />
-          <Text style={styles.findingText}>Finding walls…</Text>
+          <Text style={styles.findingText}>{t('wallpaper.finding')}</Text>
         </View>
       ) : null}
 
@@ -546,10 +541,8 @@ const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }:
 
       <View style={[styles.controls, { bottom: bottomInset }]}>
         <ControlButton
-          label={frozenUri !== null ? 'Live' : freezing ? 'Freezing…' : 'Freeze'}
-          accessibilityLabel={
-            frozenUri !== null ? 'Return to the live camera' : 'Freeze the frame so the wallpaper stays lined up'
-          }
+          label={frozenUri !== null ? t('wallpaper.live') : freezing ? t('wallpaper.freezing') : t('wallpaper.freeze')}
+          accessibilityLabel={frozenUri !== null ? t('wallpaper.liveA11y') : t('wallpaper.freezeA11y')}
           disabled={freezing || (frozenUri === null && !ready)}
           onPress={() => {
             void onFreeze();
@@ -557,10 +550,8 @@ const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }:
         />
         {masked ? (
           <ControlButton
-            label={coverMode === 'all' ? 'All walls' : 'This wall'}
-            accessibilityLabel={
-              coverMode === 'all' ? 'Cover only the selected wall' : 'Cover every detected wall'
-            }
+            label={coverMode === 'all' ? t('wallpaper.allWalls') : t('wallpaper.thisWall')}
+            accessibilityLabel={coverMode === 'all' ? t('wallpaper.coverThis') : t('wallpaper.coverAll')}
             disabled={finding}
             onPress={() => {
               if (coverMode === 'all') {
@@ -570,23 +561,23 @@ const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }:
               }
             }}
           />
-        ) : (
+        ) : findError !== null ? (
           <ControlButton
-            label="Fill"
-            accessibilityLabel="Cover the whole screen, for when the wall fills the view"
+            label={t('wallpaper.fill')}
+            accessibilityLabel={t('wallpaper.fillA11y')}
             disabled={finding}
             onPress={() => view !== null && setQuad(rectQuad(0, 0, view.width, view.height))}
           />
-        )}
+        ) : null}
         <ControlButton
-          label="Reset"
-          accessibilityLabel="Reset the wall outline"
+          label={t('wallpaper.reset')}
+          accessibilityLabel={t('wallpaper.resetA11y')}
           disabled={finding}
           onPress={resetOutline}
         />
         <ControlButton
-          label={editing ? 'Done' : 'Adjust'}
-          accessibilityLabel={editing ? 'Hide the corner handles' : 'Show the corner handles'}
+          label={editing ? t('wallpaper.done') : t('wallpaper.adjust')}
+          accessibilityLabel={editing ? t('wallpaper.hideHandles') : t('wallpaper.showHandles')}
           primary
           disabled={finding}
           onPress={() => {

@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { useI18n } from '../i18n/I18nProvider';
 import { theme } from '../theme/theme';
 
 type CreditsBadgeProps = {
@@ -7,14 +8,16 @@ type CreditsBadgeProps = {
 };
 
 const CreditsBadge = ({ credits }: CreditsBadgeProps) => {
+  const { t } = useI18n();
+
   return (
     <View
       style={styles.badge}
       accessibilityRole="text"
-      accessibilityLabel={credits === null ? 'AI credits loading' : `${credits} AI credits`}
+      accessibilityLabel={credits === null ? t('credits.loading') : t('credits.count', { count: credits })}
     >
       <Text style={styles.count}>{credits ?? '–'}</Text>
-      <Text style={styles.label}>AI credits</Text>
+      <Text style={styles.label}>{t('credits.label')}</Text>
     </View>
   );
 };

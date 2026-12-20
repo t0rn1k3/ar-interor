@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type { AIBundle } from '@ar-interior/shared-types';
 import { DESIGN_STYLES, listingsForBundle, type DesignStyle } from '../data/aiBundles';
+import { useI18n } from '../i18n/I18nProvider';
 import { useStudioState, type CartLine } from '../state/StudioState';
 import { theme } from '../theme/theme';
 
@@ -11,6 +12,7 @@ type AIDesignerBottomSheetProps = {
 
 const AIDesignerBottomSheet = ({ onAddedToCart }: AIDesignerBottomSheetProps) => {
   const { credits, catalog, generateBundle, addLines } = useStudioState();
+  const { t, te, productTitle, styleName, bundleTitle } = useI18n();
   const [style, setStyle] = useState<DesignStyle>('scandinavian');
   const [generated, setGenerated] = useState<Partial<Record<DesignStyle, AIBundle>>>({});
   const [pending, setPending] = useState(false);
@@ -36,7 +38,7 @@ const AIDesignerBottomSheet = ({ onAddedToCart }: AIDesignerBottomSheetProps) =>
       const result = await generateBundle(requested);
       setGenerated((current) => ({ ...current, [requested]: result }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not generate a bundle.');
+      setError(err instanceof Error ? err.message : t('ai.generateFailed'));
     } finally {
       setPending(false);
     }
@@ -58,12 +60,13 @@ const AIDesignerBottomSheet = ({ onAddedToCart }: AIDesignerBottomSheetProps) =>
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <Text style={styles.credits}>
-        {credits === null ? 'Loading AI credits…' : `${credits} AI credits left`}
+        {credits === null ? t('credits.loadingEllipsis') : t('credits.left', { count: credits })}
       </Text>
-      <Text style={styles.label}>Choose a style</Text>
+      <Text style={styles.label}>{t('ai.chooseStyle')}</Text>
       <View style={styles.stylesRow}>
         {DESIGN_STYLES.map((option) => {
           const selected = option.id === style;
+          const label = styleName(option.id);
           return (
             <TouchableOpacity
               key={option.id}
@@ -71,10 +74,10 @@ const AIDesignerBottomSheet = ({ onAddedToCart }: AIDesignerBottomSheetProps) =>
               onPress={() => selectStyle(option.id)}
               accessibilityRole="button"
               accessibilityState={{ selected }}
-              accessibilityLabel={option.label}
+              accessibilityLabel={label}
             >
               <Text style={[styles.styleOptionText, selected && styles.styleOptionTextSelected]}>
-                {option.label}
+                {label}
               </Text>
             </TouchableOpacity>
           );
@@ -91,35 +94,35 @@ const AIDesignerBottomSheet = ({ onAddedToCart }: AIDesignerBottomSheetProps) =>
             onPress={generate}
             disabled={outOfCredits || pending}
             accessibilityRole="button"
-            accessibilityLabel="Spend 1 AI credit"
+            accessibilityLabel={t('ai.spendCredit')}
             accessibilityState={{ busy: pending, disabled: outOfCredits || pending }}
           >
             {pending ? (
               <ActivityIndicator color={theme.surface} />
             ) : (
               <Text style={styles.primaryButtonText}>
-                {outOfCredits ? 'No AI credits left' : 'Spend 1 AI credit'}
+                {outOfCredits ? t('ai.noCredits') : t('ai.spendCredit')}
               </Text>
             )}
           </TouchableOpacity>
-          {error !== null ? <Text style={styles.error}>{error}</Text> : null}
+          {error !== null ? <Text style={styles.error}>{te(error)}</Text> : null}
         </>
       ) : (
         <View style={styles.bundle}>
-          <Text style={styles.bundleTitle}>{bundle.title}</Text>
+          <Text style={styles.bundleTitle}>{bundleTitle(style, bundle.title)}</Text>
           {listings.map((item) => (
             <Text key={item.product.id} style={styles.bundleLine}>
-              {item.product.title}
+              {productTitle(item.product.id, item.product.title)}
             </Text>
           ))}
-          <Text style={styles.bundlePrice}>Total ${bundle.total_price.toFixed(2)}</Text>
+          <Text style={styles.bundlePrice}>{t('common.totalPlain', { price: `$${bundle.total_price.toFixed(2)}` })}</Text>
           <TouchableOpacity
             style={styles.primaryButton}
             onPress={addAll}
             accessibilityRole="button"
-            accessibilityLabel="Add all to cart"
+            accessibilityLabel={t('ai.addAll')}
           >
-            <Text style={styles.primaryButtonText}>Add all to cart</Text>
+            <Text style={styles.primaryButtonText}>{t('ai.addAll')}</Text>
           </TouchableOpacity>
         </View>
       )}

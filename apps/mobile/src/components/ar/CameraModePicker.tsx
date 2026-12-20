@@ -1,4 +1,5 @@
 import { View } from 'react-native';
+import { useI18n } from '../../i18n/I18nProvider';
 import PickerSheet, { PickerOption, pickerStyles } from './PickerSheet';
 
 export type CameraLaunchMode = 'furniture' | 'surfaces' | 'aiDesign';
@@ -10,30 +11,32 @@ type CameraModePickerProps = {
 };
 
 const CameraModePicker = ({ visible, onSelect, onBack }: CameraModePickerProps) => {
+  const { t } = useI18n();
+
   return (
     <PickerSheet
       visible={visible}
-      title="What would you like to do?"
-      backLabel="Close the camera"
+      title={t('cameraMode.title')}
+      backLabel={t('cameraMode.close')}
       onBack={onBack}
     >
       <View style={pickerStyles.options}>
         <PickerOption
-          label="Furniture"
-          description="Place 3D furniture in your room"
-          accessibilityLabel="Place 3D furniture"
+          label={t('cameraMode.furniture')}
+          description={t('cameraMode.furnitureDescription')}
+          accessibilityLabel={t('cameraMode.furnitureA11y')}
           onPress={() => onSelect('furniture')}
         />
         <PickerOption
-          label="Surfaces"
-          description="Try flooring and wall finishes"
-          accessibilityLabel="Apply wallpaper and flooring"
+          label={t('cameraMode.surfaces')}
+          description={t('cameraMode.surfacesDescription')}
+          accessibilityLabel={t('cameraMode.surfacesA11y')}
           onPress={() => onSelect('surfaces')}
         />
         <PickerOption
-          label="AI Design"
-          description="Restyle the whole room with AI"
-          accessibilityLabel="Open AI redesign"
+          label={t('cameraMode.aiDesign')}
+          description={t('cameraMode.aiDesignDescription')}
+          accessibilityLabel={t('cameraMode.aiDesignA11y')}
           onPress={() => onSelect('aiDesign')}
         />
       </View>

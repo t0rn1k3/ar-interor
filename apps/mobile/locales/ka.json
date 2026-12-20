@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "AR ინტერიერი",
+    "NSCameraUsageDescription": "დაუშვით AR ინტერიერს კამერის გამოყენება თქვენი ოთახის სკანირებისთვის."
+  },
+  "android": {
+    "app_name": "AR ინტერიერი"
+  }
+}

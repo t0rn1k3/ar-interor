@@ -9,6 +9,8 @@ import {
 } from 'react-native';
 import type { OrderItem } from '@ar-interior/shared-types';
 import { billedQuantity, formatPrice, lineTotalCents, WASTE_MARGIN_PERCENT } from '../cart/pricing';
+import LanguageSwitch from '../components/LanguageSwitch';
+import { useI18n } from '../i18n/I18nProvider';
 import { theme } from '../theme/theme';
 import { useStudioState } from '../state/StudioState';
 
@@ -19,6 +21,7 @@ type CartScreenProps = {
 
 const CartScreen = ({ onBack, onContinueShopping }: CartScreenProps) => {
   const { items, changeQuantity, lastOrder, placeOrder } = useStudioState();
+  const { t, te, productTitle, unitName } = useI18n();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,7 +36,7 @@ const CartScreen = ({ onBack, onContinueShopping }: CartScreenProps) => {
     try {
       await placeOrder();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not place the order.');
+      setError(err instanceof Error ? err.message : t('cart.placeOrderFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -45,103 +48,112 @@ const CartScreen = ({ onBack, onContinueShopping }: CartScreenProps) => {
         <TouchableOpacity
           onPress={onBack}
           accessibilityRole="button"
-          accessibilityLabel="Go back"
+          accessibilityLabel={t('cart.goBack')}
         >
-          <Text style={styles.backText}>Back</Text>
+          <Text style={styles.backText}>{t('common.back')}</Text>
         </TouchableOpacity>
-        <Text style={styles.headerText}>Your Cart</Text>
+        <Text style={styles.headerText}>{t('cart.title')}</Text>
+        <View style={styles.headerSpacer} />
+        <LanguageSwitch />
       </View>
 
       <ScrollView contentContainerStyle={styles.contentContainer}>
         {items.length === 0 && lastOrder === null ? (
-          <Text style={styles.emptyText}>Your cart is empty.</Text>
+          <Text style={styles.emptyText}>{t('cart.empty')}</Text>
         ) : null}
         {items.length === 0 && lastOrder !== null ? (
           <View style={styles.receipt}>
-            <Text style={styles.receiptTitle}>Order placed</Text>
-            <Text style={styles.receiptStatus}>Status: Pending</Text>
+            <Text style={styles.receiptTitle}>{t('cart.orderPlaced')}</Text>
+            <Text style={styles.receiptStatus}>{t('cart.statusPending')}</Text>
             {lastOrder.items.map((item) => (
               <View key={item.product_id} style={styles.receiptLine}>
-                <Text style={styles.cartItemTitle}>{item.title}</Text>
-                <Text style={styles.receiptMeta}>{formatOrderQuantity(item)}</Text>
+                <Text style={styles.cartItemTitle}>{productTitle(item.product_id, item.title)}</Text>
+                <Text style={styles.receiptMeta}>{formatOrderQuantity(item, t, unitName)}</Text>
                 <Text style={styles.lineTotal}>{formatPrice(orderLineCents(item))}</Text>
               </View>
             ))}
             <Text style={styles.totalPriceText}>
-              Total:{' '}
-              {formatPrice(lastOrder.items.reduce((sum, item) => sum + orderLineCents(item), 0))}
+              {t('common.total', {
+                price: formatPrice(lastOrder.items.reduce((sum, item) => sum + orderLineCents(item), 0)),
+              })}
             </Text>
             <TouchableOpacity
               style={[styles.checkoutButton, styles.receiptButton]}
               onPress={onContinueShopping}
               accessibilityRole="button"
-              accessibilityLabel="Continue shopping"
+              accessibilityLabel={t('cart.continueShopping')}
             >
-              <Text style={styles.checkoutButtonText}>Continue shopping</Text>
+              <Text style={styles.checkoutButtonText}>{t('cart.continueShopping')}</Text>
             </TouchableOpacity>
           </View>
         ) : null}
-        {items.map((item) => (
-          <View key={item.id} style={styles.cartItem}>
-            <View style={[styles.cartItemImage, { backgroundColor: item.swatch }]} />
-            <View style={styles.cartItemDetails}>
-              <Text style={styles.cartItemTitle}>{item.title}</Text>
-              <Text style={styles.cartItemPrice}>
-                {formatPrice(Math.round(item.unitPrice * 100))}/{item.unitType}
-              </Text>
-              <View style={styles.quantitySelector}>
-                <TouchableOpacity
-                  style={[
-                    styles.quantityButton,
-                    item.quantity <= 1 && styles.quantityButtonDisabled,
-                  ]}
-                  onPress={() => changeQuantity(item.id, -1)}
-                  disabled={item.quantity <= 1}
-                  accessibilityLabel={`Decrease ${item.title} quantity`}
-                >
-                  <Text style={styles.quantityButtonText}>-</Text>
-                </TouchableOpacity>
-                <Text style={styles.quantityText}>
-                  {item.quantity} {item.unitType}
+        {items.map((item) => {
+          const title = productTitle(item.id, item.title);
+          return (
+            <View key={item.id} style={styles.cartItem}>
+              <View style={[styles.cartItemImage, { backgroundColor: item.swatch }]} />
+              <View style={styles.cartItemDetails}>
+                <Text style={styles.cartItemTitle}>{title}</Text>
+                <Text style={styles.cartItemPrice}>
+                  {formatPrice(Math.round(item.unitPrice * 100))}/{unitName(item.unitType)}
                 </Text>
-                <TouchableOpacity
-                  style={styles.quantityButton}
-                  onPress={() => changeQuantity(item.id, 1)}
-                  accessibilityLabel={`Increase ${item.title} quantity`}
-                >
-                  <Text style={styles.quantityButtonText}>+</Text>
-                </TouchableOpacity>
+                <View style={styles.quantitySelector}>
+                  <TouchableOpacity
+                    style={[
+                      styles.quantityButton,
+                      item.quantity <= 1 && styles.quantityButtonDisabled,
+                    ]}
+                    onPress={() => changeQuantity(item.id, -1)}
+                    disabled={item.quantity <= 1}
+                    accessibilityLabel={t('cart.decreaseQuantity', { title })}
+                  >
+                    <Text style={styles.quantityButtonText}>-</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.quantityText}>
+                    {item.quantity} {unitName(item.unitType)}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.quantityButton}
+                    onPress={() => changeQuantity(item.id, 1)}
+                    accessibilityLabel={t('cart.increaseQuantity', { title })}
+                  >
+                    <Text style={styles.quantityButtonText}>+</Text>
+                  </TouchableOpacity>
+                </View>
+                {item.unitType === 'sqm' && (
+                  <Text style={styles.wasteNote}>
+                    {t('cart.wasteMargin', {
+                      percent: WASTE_MARGIN_PERCENT,
+                      quantity: billedQuantity(item).toFixed(1),
+                    })}
+                  </Text>
+                )}
+                <Text style={styles.lineTotal}>{formatPrice(lineTotalCents(item))}</Text>
               </View>
-              {item.unitType === 'sqm' && (
-                <Text style={styles.wasteNote}>
-                  +{WASTE_MARGIN_PERCENT}% waste margin: {billedQuantity(item).toFixed(1)} sqm billed
-                </Text>
-              )}
-              <Text style={styles.lineTotal}>{formatPrice(lineTotalCents(item))}</Text>
             </View>
-          </View>
-        ))}
+          );
+        })}
 
         {items.length > 0 ? (
           <>
             <View style={styles.totalPrice}>
-              <Text style={styles.totalPriceText}>Total: {formatPrice(totalCents)}</Text>
+              <Text style={styles.totalPriceText}>{t('common.total', { price: formatPrice(totalCents) })}</Text>
             </View>
             <TouchableOpacity
               style={[styles.checkoutButton, submitting && styles.checkoutButtonDisabled]}
               onPress={checkout}
               disabled={submitting}
               accessibilityRole="button"
-              accessibilityLabel={`Checkout ${formatPrice(totalCents)}`}
+              accessibilityLabel={t('cart.checkoutA11y', { price: formatPrice(totalCents) })}
               accessibilityState={{ busy: submitting, disabled: submitting }}
             >
               {submitting ? (
                 <ActivityIndicator color="white" />
               ) : (
-                <Text style={styles.checkoutButtonText}>Checkout</Text>
+                <Text style={styles.checkoutButtonText}>{t('cart.checkout')}</Text>
               )}
             </TouchableOpacity>
-            {error !== null ? <Text style={styles.errorText}>{error}</Text> : null}
+            {error !== null ? <Text style={styles.errorText}>{te(error)}</Text> : null}
           </>
         ) : null}
       </ScrollView>
@@ -162,6 +174,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: theme.border,
   },
+  headerSpacer: {
+    flex: 1,
+  },
   backText: {
     color: theme.primary,
     fontSize: 16,
@@ -171,6 +186,7 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: 'bold',
     color: theme.textPrimary,
+    flexShrink: 1,
   },
   contentContainer: {
     padding: 16,
@@ -309,10 +325,14 @@ const styles = StyleSheet.create({
   },
 });
 
-const formatOrderQuantity = (item: OrderItem): string =>
+const formatOrderQuantity = (
+  item: OrderItem,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+  unitName: (unit: OrderItem['unit_type']) => string,
+): string =>
   item.unit_type === 'sqm'
-    ? `${item.quantity.toFixed(1)} sqm billed`
-    : `${item.quantity} ${item.unit_type}`;
+    ? t('cart.billedSqm', { quantity: item.quantity.toFixed(1) })
+    : `${item.quantity} ${unitName(item.unit_type)}`;
 
 const orderLineCents = (item: OrderItem): number =>
   Math.round(Math.round(item.unit_price * 100) * item.quantity);

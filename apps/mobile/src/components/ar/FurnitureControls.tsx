@@ -1,5 +1,6 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type { FeaturedListing } from '../../data/featuredCatalog';
+import { useI18n } from '../../i18n/I18nProvider';
 import { theme } from '../../theme/theme';
 
 type FurnitureControlsProps = {
@@ -26,14 +27,18 @@ const FurnitureControls = ({
   onScale,
   onRotate,
 }: FurnitureControlsProps) => {
+  const { t, productTitle } = useI18n();
   const selected = listings.find((item) => item.product.id === selectedId);
+  const selectedTitle =
+    selected === undefined ? t('furniture.fallback') : productTitle(selected.product.id, selected.product.title);
 
   return (
     <View style={styles.panel}>
-      <Text style={styles.title}>3D placement</Text>
+      <Text style={styles.title}>{t('furniture.title')}</Text>
       <View style={styles.choices}>
         {listings.map((item) => {
           const active = item.product.id === selectedId;
+          const title = productTitle(item.product.id, item.product.title);
           return (
             <TouchableOpacity
               key={item.product.id}
@@ -41,37 +46,35 @@ const FurnitureControls = ({
               onPress={() => onSelect(item.product.id)}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
-              accessibilityLabel={`Place ${item.product.title}`}
+              accessibilityLabel={t('furniture.place', { title })}
             >
-              <Text style={[styles.choiceText, active && styles.choiceTextActive]}>
-                {item.product.title}
-              </Text>
+              <Text style={[styles.choiceText, active && styles.choiceTextActive]}>{title}</Text>
             </TouchableOpacity>
           );
         })}
       </View>
       <View style={styles.row}>
-        <Text style={styles.meta}>Scale {scale.toFixed(1)}×</Text>
+        <Text style={styles.meta}>{t('furniture.scale', { value: scale.toFixed(1) })}</Text>
         <Stepper
-          label={`Decrease scale of ${selected?.product.title ?? 'furniture'}`}
+          label={t('furniture.decreaseScale', { title: selectedTitle })}
           symbol="−"
           onPress={() => onScale(roundTenth(Math.max(MIN_SCALE, scale - SCALE_STEP)))}
         />
         <Stepper
-          label={`Increase scale of ${selected?.product.title ?? 'furniture'}`}
+          label={t('furniture.increaseScale', { title: selectedTitle })}
           symbol="+"
           onPress={() => onScale(roundTenth(Math.min(MAX_SCALE, scale + SCALE_STEP)))}
         />
       </View>
       <View style={styles.row}>
-        <Text style={styles.meta}>Rotate {rotation}°</Text>
+        <Text style={styles.meta}>{t('furniture.rotate', { degrees: rotation })}</Text>
         <Stepper
-          label={`Rotate ${selected?.product.title ?? 'furniture'} left`}
+          label={t('furniture.rotateLeft', { title: selectedTitle })}
           symbol="↺"
           onPress={() => onRotate(wrapRotation(rotation - ROTATE_STEP))}
         />
         <Stepper
-          label={`Rotate ${selected?.product.title ?? 'furniture'} right`}
+          label={t('furniture.rotateRight', { title: selectedTitle })}
           symbol="↻"
           onPress={() => onRotate(wrapRotation(rotation + ROTATE_STEP))}
         />

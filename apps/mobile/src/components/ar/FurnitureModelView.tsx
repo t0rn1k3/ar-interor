@@ -2,6 +2,7 @@ import { Canvas } from '@react-three/fiber/native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type { Group } from 'three';
+import { useI18n } from '../../i18n/I18nProvider';
 import { loadBundledGlb } from '../../three/loadGlb';
 import { theme } from '../../theme/theme';
 
@@ -19,6 +20,7 @@ type ModelState =
   | { status: 'error' };
 
 const FurnitureModelView = ({ assetModule, title, scale, rotation }: FurnitureModelViewProps) => {
+  const { t } = useI18n();
   const [model, setModel] = useState<ModelState>({ status: 'loading' });
 
   useEffect(() => {
@@ -65,8 +67,8 @@ const FurnitureModelView = ({ assetModule, title, scale, rotation }: FurnitureMo
         <Text style={styles.captionTitle}>{title}</Text>
         <Text style={styles.captionMeta}>
           {model.status === 'error'
-            ? 'The 3D model could not be loaded.'
-            : `${scale.toFixed(1)}× · ${rotation}° · sample model`}
+            ? t('furniture.loadFailed')
+            : t('furniture.sample', { scale: scale.toFixed(1), rotation })}
         </Text>
       </View>
     </View>

@@ -1,10 +1,12 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useIsFocused } from 'expo-router';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useI18n } from '../../i18n/I18nProvider';
 import { theme } from '../../theme/theme';
 
 const CameraViewport = () => {
   const focused = useIsFocused();
+  const { t } = useI18n();
   const [permission, requestPermission] = useCameraPermissions();
   const showCamera = focused && permission?.granted === true;
 
@@ -14,9 +16,7 @@ const CameraViewport = () => {
       {permission?.granted === true ? null : (
         <View style={styles.permission}>
           <Text style={styles.permissionText}>
-            {permission === null
-              ? 'Opening the camera…'
-              : 'The room scan uses your camera. You can still place furniture and price surfaces while it is off.'}
+            {permission === null ? t('common.openingCamera') : t('camera.furnitureHint')}
           </Text>
           {permission !== null && permission.granted === false ? (
             <TouchableOpacity
@@ -25,9 +25,9 @@ const CameraViewport = () => {
                 void requestPermission();
               }}
               accessibilityRole="button"
-              accessibilityLabel="Enable camera"
+              accessibilityLabel={t('common.enableCamera')}
             >
-              <Text style={styles.permissionButtonText}>Enable camera</Text>
+              <Text style={styles.permissionButtonText}>{t('common.enableCamera')}</Text>
             </TouchableOpacity>
           ) : null}
         </View>

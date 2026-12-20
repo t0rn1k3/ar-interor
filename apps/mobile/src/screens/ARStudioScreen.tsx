@@ -31,7 +31,9 @@ import SurfaceCalculator from '../components/ar/SurfaceCalculator';
 import SurfaceKindPicker from '../components/ar/SurfaceKindPicker';
 import SurfaceProductPicker from '../components/ar/SurfaceProductPicker';
 import WallpaperPreview from '../components/ar/WallpaperPreview';
+import LanguageSwitch from '../components/LanguageSwitch';
 import { surfaceProductsFor, type SurfaceProduct } from '../data/surfaceProducts';
+import { useI18n } from '../i18n/I18nProvider';
 import { measureRoomVideo, type RoomMeasureStage } from '../services/roomMeasure';
 import { useStudioState } from '../state/StudioState';
 import { bundledModelFor } from '../three/models';
@@ -104,23 +106,9 @@ const useARSupport = (enabled: boolean): ARSupport => {
   return enabled ? support : 'unsupported';
 };
 
-const measureStatusText = (state: MeasureState): string | null => {
-  switch (state.status) {
-    case 'idle':
-      return null;
-    case 'uploading':
-      return 'Uploading the video…';
-    case 'measuring':
-      return 'Measuring the room. This can take a minute or two…';
-    case 'done':
-      return 'Record again to re-measure.';
-    case 'error':
-      return state.message;
-  }
-};
-
 const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreenProps) => {
   const { catalog, roomScan, saveRoomScan } = useStudioState();
+  const { t, te, formatDate, productTitle } = useI18n();
   const [step, setStep] = useState<StudioStep>('pickMode');
   const [mode, setMode] = useState<StudioMode>('furniture');
   const active = step === 'active';
@@ -212,7 +200,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
   };
 
   const onSaveScan = async () => {
-    const roomName = `Room scan ${new Date().toLocaleDateString()}`;
+    const roomName = t('studio.roomScanName', { date: formatDate(new Date()) });
     setSaveState({ status: 'saving' });
     try {
       await saveRoomScan(buildRoomScan(roomName, planes, Platform.OS === 'ios' ? 'arkit' : 'arcore'));
@@ -220,7 +208,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
     } catch (error) {
       setSaveState({
         status: 'error',
-        message: error instanceof Error ? error.message : 'Could not save the room scan.',
+        message: error instanceof Error ? error.message : t('studio.saveScanFailed'),
       });
     }
   };
@@ -229,7 +217,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
     if (measurement === null) {
       return;
     }
-    const roomName = `Room measured ${new Date().toLocaleDateString()}`;
+    const roomName = t('studio.roomMeasuredName', { date: formatDate(new Date()) });
     setSaveState({ status: 'saving' });
     try {
       await saveRoomScan(buildMeasuredRoomScan(roomName, measurement));
@@ -237,7 +225,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
     } catch (error) {
       setSaveState({
         status: 'error',
-        message: error instanceof Error ? error.message : 'Could not save the room measurement.',
+        message: error instanceof Error ? error.message : t('studio.saveMeasureFailed'),
       });
     }
   };
@@ -295,7 +283,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
       if (!controller.signal.aborted) {
         setMeasureState({
           status: 'error',
-          message: error instanceof Error ? error.message : 'The room could not be measured.',
+          message: error instanceof Error ? error.message : t('studio.measureFailed'),
         });
       }
     }
@@ -316,6 +304,18 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
     surface.pattern !== null;
   const previewingWall = canPreviewWall && wallView === 'preview';
   const bottomInset = dockHeight > 0 ? dockHeight + DOCK_GAP : TOOLBAR_CLEARANCE;
+  const measureStatus =
+    measureState.status === 'idle'
+      ? null
+      : measureState.status === 'uploading'
+        ? t('studio.uploading')
+        : measureState.status === 'measuring'
+          ? t('studio.measuring')
+          : measureState.status === 'done'
+            ? t('studio.remeasure')
+            : measureState.status === 'error'
+              ? te(measureState.message)
+              : null;
 
   return (
     <View style={styles.container}>
@@ -347,7 +347,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
       ) : mode === 'surfaces' ? (
         <RoomMeasureRecorder
           busy={measuring}
-          status={measureStatusText(measureState)}
+          status={measureStatus}
           bottomInset={bottomInset}
           onRecorded={(uri) => {
             void onRoomVideo(uri);
@@ -360,7 +360,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
       {active && mode === 'furniture' && placed !== undefined && placedModel !== null ? (
         <FurnitureModelView
           assetModule={placedModel}
-          title={placed.product.title}
+          title={productTitle(placed.product.id, placed.product.title)}
           scale={scale}
           rotation={rotation}
         />
@@ -382,18 +382,21 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
             style={styles.topButton}
             onPress={onBack}
             accessibilityRole="button"
-            accessibilityLabel="Back to home"
+            accessibilityLabel={t('studio.backHome')}
           >
-            <Text style={styles.topButtonText}>Back</Text>
+            <Text style={styles.topButtonText}>{t('common.back')}</Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.topButton}
-            onPress={onOpenCart}
-            accessibilityRole="button"
-            accessibilityLabel="Open cart"
-          >
-            <Text style={styles.topButtonText}>Cart</Text>
-          </TouchableOpacity>
+          <View style={styles.topActions}>
+            <LanguageSwitch compact />
+            <TouchableOpacity
+              style={styles.topButton}
+              onPress={onOpenCart}
+              accessibilityRole="button"
+              accessibilityLabel={t('studio.openCart')}
+            >
+              <Text style={styles.topButtonText}>{t('common.cart')}</Text>
+            </TouchableOpacity>
+          </View>
         </View>
         {active && mode === 'surfaces' ? (
           <RoomScanPanel
@@ -468,8 +471,14 @@ const styles = StyleSheet.create({
     top: 12,
   },
   topBar: {
+    alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'space-between',
+  },
+  topActions: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
   },
   topButton: {
     backgroundColor: 'rgba(248, 247, 244, 0.9)',

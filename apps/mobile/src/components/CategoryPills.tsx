@@ -1,5 +1,6 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type { Category, CategorySlug } from '@ar-interior/shared-types';
+import { useI18n } from '../i18n/I18nProvider';
 import { theme } from '../theme/theme';
 
 export type CategoryFilter = CategorySlug | 'all';
@@ -11,13 +12,15 @@ type CategoryPillsProps = {
 };
 
 const CategoryPills = ({ categories, selected, onSelect }: CategoryPillsProps) => {
+  const { t, categoryName } = useI18n();
+
   return (
     <View style={styles.row}>
-      <Pill label="All" selected={selected === 'all'} onPress={() => onSelect('all')} />
+      <Pill label={t('categories.all')} selected={selected === 'all'} onPress={() => onSelect('all')} />
       {categories.map((category) => (
         <Pill
           key={category.id}
-          label={category.name}
+          label={categoryName(category.slug, category.name)}
           selected={selected === category.slug}
           onPress={() => onSelect(category.slug)}
         />
@@ -33,13 +36,15 @@ type PillProps = {
 };
 
 const Pill = ({ label, selected, onPress }: PillProps) => {
+  const { t } = useI18n();
+
   return (
     <TouchableOpacity
       style={[styles.pill, selected && styles.pillSelected]}
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      accessibilityLabel={`Show ${label}`}
+      accessibilityLabel={t('categories.show', { label })}
     >
       <Text style={[styles.pillText, selected && styles.pillTextSelected]}>{label}</Text>
     </TouchableOpacity>

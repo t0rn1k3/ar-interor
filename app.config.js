@@ -41,5 +41,14 @@ module.exports = {
       ...mobileConfig.web,
       favicon: rebaseAsset(mobileConfig.web?.favicon),
     },
+    locales:
+      mobileConfig.locales === undefined
+        ? undefined
+        : Object.fromEntries(
+            Object.entries(mobileConfig.locales).map(([locale, filePath]) => [
+              locale,
+              rebaseAsset(filePath),
+            ]),
+          ),
   },
 };

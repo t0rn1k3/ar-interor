@@ -1,6 +1,7 @@
 import { ScrollView, StyleSheet, Text, TouchableOpacity } from 'react-native';
 import type { SurfaceKind } from '../../ar/roomScan';
 import type { SurfaceProduct } from '../../data/surfaceProducts';
+import { useI18n } from '../../i18n/I18nProvider';
 import { theme } from '../../theme/theme';
 import PatternSwatch from './PatternSwatch';
 import PickerSheet, { pickerStyles } from './PickerSheet';
@@ -22,17 +23,21 @@ const SurfaceProductPicker = ({
   onSelect,
   onBack,
 }: SurfaceProductPickerProps) => {
+  const { t, productTitle } = useI18n();
+
   return (
     <PickerSheet
       visible={visible}
-      title={kind === 'floor' ? 'Choose a floor finish' : 'Choose a wall finish'}
-      subtitle="Prices are per square metre"
-      backLabel="Back to surface choice"
+      title={kind === 'floor' ? t('productPicker.floorTitle') : t('productPicker.wallTitle')}
+      subtitle={t('productPicker.subtitle')}
+      backLabel={t('productPicker.back')}
       onBack={onBack}
     >
       <ScrollView style={styles.list} contentContainerStyle={pickerStyles.options}>
         {products.map((item) => {
           const active = item.product.id === selectedId;
+          const title = productTitle(item.product.id, item.product.title);
+          const price = `$${item.product.price.toFixed(2)}`;
           return (
             <TouchableOpacity
               key={item.product.id}
@@ -40,13 +45,13 @@ const SurfaceProductPicker = ({
               onPress={() => onSelect(item)}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
-              accessibilityLabel={`Apply ${item.product.title}, $${item.product.price.toFixed(2)} per square metre`}
+              accessibilityLabel={t('productPicker.apply', { title, price })}
             >
               <PatternSwatch swatch={item.swatch} pattern={item.pattern} size={32} />
               <Text style={styles.name} numberOfLines={1}>
-                {item.product.title}
+                {title}
               </Text>
-              <Text style={styles.price}>${item.product.price.toFixed(2)} / m²</Text>
+              <Text style={styles.price}>{t('productPicker.perSqm', { price })}</Text>
             </TouchableOpacity>
           );
         })}

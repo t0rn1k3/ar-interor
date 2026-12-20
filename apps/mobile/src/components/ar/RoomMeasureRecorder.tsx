@@ -2,6 +2,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useI18n } from '../../i18n/I18nProvider';
 import { theme } from '../../theme/theme';
 
 const MAX_SECONDS = 60;
@@ -20,6 +21,7 @@ type RoomMeasureRecorderProps = {
 
 const RoomMeasureRecorder = ({ busy, status, bottomInset, onRecorded }: RoomMeasureRecorderProps) => {
   const focused = useIsFocused();
+  const { t, te } = useI18n();
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
   const live = useRef(false);
@@ -56,13 +58,13 @@ const RoomMeasureRecorder = ({ busy, status, bottomInset, onRecorded }: RoomMeas
         return;
       }
       if (durationRef.current < MIN_SECONDS) {
-        setHint(`Record for at least ${MIN_SECONDS} seconds so every wall is in the video.`);
+        setHint(t('measure.tooShort', { seconds: MIN_SECONDS }));
         return;
       }
       onRecorded(video.uri);
     } catch (error) {
       if (live.current) {
-        setHint(error instanceof Error ? error.message : 'Recording failed. Please try again.');
+        setHint(error instanceof Error ? te(error.message) : t('measure.failed'));
       }
     } finally {
       if (live.current) {
@@ -80,8 +82,8 @@ const RoomMeasureRecorder = ({ busy, status, bottomInset, onRecorded }: RoomMeas
   };
 
   const message = recording
-    ? `Recording ${formatSeconds(seconds)} / ${formatSeconds(MAX_SECONDS)}`
-    : (hint ?? status ?? 'Stand in a corner and pan slowly around the whole room for 20 to 40 seconds, including floor and ceiling edges.');
+    ? t('measure.recording', { current: formatSeconds(seconds), max: formatSeconds(MAX_SECONDS) })
+    : (hint ?? (status === null ? t('measure.hint') : te(status)));
 
   return (
     <View style={styles.viewport}>
@@ -112,7 +114,7 @@ const RoomMeasureRecorder = ({ busy, status, bottomInset, onRecorded }: RoomMeas
             onPress={onPressRecord}
             disabled={busy || !ready}
             accessibilityRole="button"
-            accessibilityLabel={recording ? 'Stop recording' : 'Start recording the room'}
+            accessibilityLabel={recording ? t('measure.stop') : t('measure.start')}
             accessibilityState={{ disabled: busy || !ready }}
           >
             <View style={recording ? styles.stopIcon : styles.recordIcon} />
@@ -121,9 +123,7 @@ const RoomMeasureRecorder = ({ busy, status, bottomInset, onRecorded }: RoomMeas
       ) : (
         <View style={styles.permission}>
           <Text style={styles.permissionText}>
-            {permission === null
-              ? 'Opening the camera…'
-              : 'Measuring the room needs the camera to record a short video.'}
+            {permission === null ? t('common.openingCamera') : t('measure.needsCamera')}
           </Text>
           {permission !== null && permission.granted === false ? (
             <TouchableOpacity
@@ -132,9 +132,9 @@ const RoomMeasureRecorder = ({ busy, status, bottomInset, onRecorded }: RoomMeas
                 void requestPermission();
               }}
               accessibilityRole="button"
-              accessibilityLabel="Enable camera"
+              accessibilityLabel={t('common.enableCamera')}
             >
-              <Text style={styles.permissionButtonText}>Enable camera</Text>
+              <Text style={styles.permissionButtonText}>{t('common.enableCamera')}</Text>
             </TouchableOpacity>
           ) : null}
         </View>

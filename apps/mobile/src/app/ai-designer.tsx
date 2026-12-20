@@ -1,10 +1,13 @@
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import LanguageSwitch from '../components/LanguageSwitch';
+import { useI18n } from '../i18n/I18nProvider';
 import AIDesignerBottomSheet from '../screens/AIDesignerBottomSheet';
 import { theme } from '../theme/theme';
 
 export default function AIDesignerRoute() {
   const router = useRouter();
+  const { t } = useI18n();
 
   return (
     <View style={styles.backdrop}>
@@ -12,17 +15,20 @@ export default function AIDesignerRoute() {
         style={styles.dismissArea}
         onPress={() => router.back()}
         accessibilityRole="button"
-        accessibilityLabel="Close AI designer"
+        accessibilityLabel={t('ai.close')}
       />
       <View style={styles.sheet}>
-        <Pressable
-          onPress={() => router.back()}
-          style={styles.closeButton}
-          accessibilityRole="button"
-          accessibilityLabel="Close AI designer"
-        >
-          <Text style={styles.closeText}>Close</Text>
-        </Pressable>
+        <View style={styles.sheetHeader}>
+          <LanguageSwitch />
+          <Pressable
+            onPress={() => router.back()}
+            style={styles.closeButton}
+            accessibilityRole="button"
+            accessibilityLabel={t('ai.close')}
+          >
+            <Text style={styles.closeText}>{t('common.close')}</Text>
+          </Pressable>
+        </View>
         <AIDesignerBottomSheet onAddedToCart={() => router.replace('/cart')} />
       </View>
     </View>
@@ -45,11 +51,16 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 16,
     overflow: 'hidden',
   },
-  closeButton: {
-    alignSelf: 'flex-end',
+  sheetHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 4,
+  },
+  closeButton: {
+    paddingVertical: 4,
   },
   closeText: {
     color: theme.primary,

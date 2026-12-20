@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import type { Product } from '@ar-interior/shared-types';
+import { useI18n } from '../i18n/I18nProvider';
 import { theme } from '../theme/theme';
 
 type ProductCardProps = {
@@ -14,12 +15,14 @@ const formatPrice = (price: number): string => {
 };
 
 const ProductCard = ({ product, swatch }: ProductCardProps) => {
+  const { productTitle, unitName } = useI18n();
+
   return (
     <View style={styles.card}>
       <View style={[styles.swatch, { backgroundColor: swatch }]} />
-      <Text style={styles.title}>{product.title}</Text>
+      <Text style={styles.title}>{productTitle(product.id, product.title)}</Text>
       <Text style={styles.price}>
-        {formatPrice(product.price)}/{product.unit_type}
+        {formatPrice(product.price)}/{unitName(product.unit_type)}
       </Text>
     </View>
   );

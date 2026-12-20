@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useI18n } from '../../i18n/I18nProvider';
 import { theme } from '../../theme/theme';
 
 type PickerSheetProps = {
@@ -13,6 +14,8 @@ type PickerSheetProps = {
 
 /** Bottom sheet shell shared by the camera launch pop-ups. */
 const PickerSheet = ({ visible, title, subtitle, backLabel, onBack, children }: PickerSheetProps) => {
+  const { t } = useI18n();
+
   return (
     <Modal
       visible={visible}
@@ -32,7 +35,7 @@ const PickerSheet = ({ visible, title, subtitle, backLabel, onBack, children }: 
             accessibilityRole="button"
             accessibilityLabel={backLabel}
           >
-            <Text style={styles.backText}>Back</Text>
+            <Text style={styles.backText}>{t('common.back')}</Text>
           </TouchableOpacity>
         </View>
       </View>

@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "CFBundleDisplayName": "AR Interior",
+    "NSCameraUsageDescription": "Allow AR Interior to use the camera to scan your room."
+  },
+  "android": {
+    "app_name": "AR Interior"
+  }
+}

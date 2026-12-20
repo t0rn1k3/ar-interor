@@ -1,6 +1,7 @@
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import type { SurfaceKind } from '../../ar/roomScan';
 import type { FeaturedListing } from '../../data/featuredCatalog';
+import { useI18n } from '../../i18n/I18nProvider';
 import { theme } from '../../theme/theme';
 
 /** Same cutting allowance used when wallpaper and flooring are billed. */
@@ -28,9 +29,12 @@ const SurfaceCalculator = ({
   onChangeMeasuredSqm,
   onUseScan,
 }: SurfaceCalculatorProps) => {
+  const { t, productTitle } = useI18n();
   const measured = parseSqm(measuredSqm);
   const quote = product !== null && measured !== null ? quoteSurface(product, measured) : null;
-  const surfaceWord = surfaceKind === 'floor' ? 'Floor' : 'Wall';
+  const surfaceWord = surfaceKind === 'floor' ? t('scanPanel.floor') : t('scanPanel.wall');
+  const title = product === null ? '' : productTitle(product.product.id, product.product.title);
+  const price = product === null ? '' : `$${product.product.price.toFixed(2)}`;
 
   return (
     <View style={styles.panel}>
@@ -39,30 +43,31 @@ const SurfaceCalculator = ({
           <View
             style={styles.product}
             accessible
-            accessibilityLabel={`${product.product.title}, $${product.product.price.toFixed(2)} per square metre`}
+            accessibilityLabel={t('calculator.productA11y', { title, price })}
           >
             <View style={[styles.swatch, { backgroundColor: product.swatch }]} />
             <Text style={styles.title} numberOfLines={1}>
-              {product.product.title}
+              {title}
             </Text>
-            <Text style={styles.price}>${product.product.price.toFixed(2)} / m²</Text>
+            <Text style={styles.price}>{t('productPicker.perSqm', { price })}</Text>
           </View>
-          <Text style={styles.pbr}>{materialNote(product)}</Text>
+          <Text style={styles.pbr}>{materialNote(product, t)}</Text>
         </>
       ) : (
-        <Text style={styles.pbr}>No product selected.</Text>
+        <Text style={styles.pbr}>{t('calculator.none')}</Text>
       )}
       <View style={styles.labelRow}>
         <Text style={styles.label}>
-          {surfaceWord} area (sqm){usingScan && scannedSqm !== null ? ' · from scan' : ''}
+          {t('calculator.area', { surface: surfaceWord })}
+          {usingScan && scannedSqm !== null ? t('calculator.fromScan') : ''}
         </Text>
         {!usingScan && scannedSqm !== null ? (
           <TouchableOpacity
             onPress={onUseScan}
             accessibilityRole="button"
-            accessibilityLabel={`Use scanned area of ${scannedSqm.toFixed(1)} square meters`}
+            accessibilityLabel={t('calculator.useScanA11y', { quantity: scannedSqm.toFixed(1) })}
           >
-            <Text style={styles.useScan}>Use scan ({scannedSqm.toFixed(1)})</Text>
+            <Text style={styles.useScan}>{t('calculator.useScan', { quantity: scannedSqm.toFixed(1) })}</Text>
           </TouchableOpacity>
         ) : null}
       </View>
@@ -73,26 +78,33 @@ const SurfaceCalculator = ({
         placeholder="0"
         placeholderTextColor={theme.textSecondary}
         style={styles.input}
-        accessibilityLabel="Area in square meters"
+        accessibilityLabel={t('calculator.areaA11y')}
       />
       {quote !== null ? (
         <Text style={styles.quote}>
-          {quote.billedSqm.toFixed(1)} sqm billed (+{WASTE_MARGIN_PERCENT}% waste) · {quote.total}
+          {t('calculator.billed', {
+            quantity: quote.billedSqm.toFixed(1),
+            percent: WASTE_MARGIN_PERCENT,
+            total: quote.total,
+          })}
         </Text>
       ) : (
-        <Text style={styles.quote}>Enter an area to calculate the material price.</Text>
+        <Text style={styles.quote}>{t('calculator.enterArea')}</Text>
       )}
     </View>
   );
 };
 
-const materialNote = ({ product, swatch }: FeaturedListing): string => {
+const materialNote = (
+  { product, swatch }: FeaturedListing,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string => {
   const maps = [
-    product.texture_albedo_url !== null ? 'albedo' : null,
-    product.texture_normal_url !== null ? 'normal' : null,
-    product.texture_roughness_url !== null ? 'roughness' : null,
+    product.texture_albedo_url !== null ? t('calculator.albedo') : null,
+    product.texture_normal_url !== null ? t('calculator.normal') : null,
+    product.texture_roughness_url !== null ? t('calculator.roughness') : null,
   ].filter((name): name is string => name !== null);
-  return maps.length > 0 ? `PBR · ${maps.join(' · ')}` : `PBR · flat color ${swatch}`;
+  return maps.length > 0 ? t('calculator.pbrMaps', { maps: maps.join(' · ') }) : t('calculator.pbrFlat', { swatch });
 };
 
 const parseSqm = (value: string): number | null => {

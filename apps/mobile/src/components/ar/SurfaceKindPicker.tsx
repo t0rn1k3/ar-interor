@@ -1,5 +1,6 @@
 import { View } from 'react-native';
 import type { SurfaceKind } from '../../ar/roomScan';
+import { useI18n } from '../../i18n/I18nProvider';
 import PickerSheet, { PickerOption, pickerStyles } from './PickerSheet';
 
 type SurfaceKindPickerProps = {
@@ -9,24 +10,26 @@ type SurfaceKindPickerProps = {
 };
 
 const SurfaceKindPicker = ({ visible, onSelect, onBack }: SurfaceKindPickerProps) => {
+  const { t } = useI18n();
+
   return (
     <PickerSheet
       visible={visible}
-      title="Which surface?"
-      backLabel="Back to camera modes"
+      title={t('surfaceKind.title')}
+      backLabel={t('surfaceKind.back')}
       onBack={onBack}
     >
       <View style={pickerStyles.options}>
         <PickerOption
-          label="Floor"
-          description="Flooring, parquet and tiles"
-          accessibilityLabel="Choose a floor finish"
+          label={t('surfaceKind.floor')}
+          description={t('surfaceKind.floorDescription')}
+          accessibilityLabel={t('surfaceKind.floorA11y')}
           onPress={() => onSelect('floor')}
         />
         <PickerOption
-          label="Wall"
-          description="Wallpaper, plaster and panels"
-          accessibilityLabel="Choose a wall finish"
+          label={t('surfaceKind.wall')}
+          description={t('surfaceKind.wallDescription')}
+          accessibilityLabel={t('surfaceKind.wallA11y')}
           onPress={() => onSelect('wall')}
         />
       </View>

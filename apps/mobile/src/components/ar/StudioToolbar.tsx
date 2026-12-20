@@ -1,4 +1,5 @@
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useI18n } from '../../i18n/I18nProvider';
 import { theme } from '../../theme/theme';
 
 export type StudioMode = 'furniture' | 'surfaces';
@@ -10,24 +11,26 @@ type StudioToolbarProps = {
 };
 
 const StudioToolbar = ({ mode, onChangeMode, onOpenAIRedesign }: StudioToolbarProps) => {
+  const { t } = useI18n();
+
   return (
     <View style={styles.bar}>
       <ToolButton
-        label="Furniture"
+        label={t('toolbar.furniture')}
         selected={mode === 'furniture'}
-        accessibilityLabel="Place 3D furniture"
+        accessibilityLabel={t('toolbar.furnitureA11y')}
         onPress={() => onChangeMode('furniture')}
       />
       <ToolButton
-        label="Surfaces"
+        label={t('toolbar.surfaces')}
         selected={mode === 'surfaces'}
-        accessibilityLabel="Apply wallpaper and flooring"
+        accessibilityLabel={t('toolbar.surfacesA11y')}
         onPress={() => onChangeMode('surfaces')}
       />
       <ToolButton
-        label="AI Redesign"
+        label={t('toolbar.aiRedesign')}
         selected={false}
-        accessibilityLabel="Open AI redesign"
+        accessibilityLabel={t('toolbar.aiRedesignA11y')}
         onPress={onOpenAIRedesign}
       />
     </View>
