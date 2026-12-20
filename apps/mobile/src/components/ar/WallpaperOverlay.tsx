@@ -1,8 +1,19 @@
 import { Canvas, useThree } from '@react-three/fiber/native';
 import { useEffect, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Matrix3, ShaderMaterial, Vector2, Vector3 } from 'three';
-import { viewToWall, type Quad } from '../../ar/wallQuad';
+import {
+  ClampToEdgeWrapping,
+  DataTexture,
+  LinearFilter,
+  Matrix3,
+  NoColorSpace,
+  RedFormat,
+  ShaderMaterial,
+  UnsignedByteType,
+  Vector2,
+  Vector3,
+} from 'three';
+import { coverMapping, estimateWallSize, viewToWall, type Quad } from '../../ar/wallQuad';
 import type { WallpaperPattern, WallpaperStyle } from '../../data/surfaceProducts';
 
 const STYLE_INDEX: Record<WallpaperStyle, number> = {
@@ -12,6 +23,9 @@ const STYLE_INDEX: Record<WallpaperStyle, number> = {
   brick: 3,
   trellis: 4,
 };
+
+const MAX_WALLS = 4;
+const NO_OUTLINES: readonly Quad[] = [];
 
 const vertexShader = /* glsl */ `
 varying vec2 vUv;
@@ -23,8 +37,18 @@ void main() {
 
 // Every pixel is mapped back onto the wall through the inverse perspective
 // transform, so the print shrinks into the distance like real wallpaper.
+// With label and shading maps the print covers only wall pixels, and the
+// photo's own light and shadow are multiplied back in.
 const fragmentShader = /* glsl */ `
 uniform mat3 uToWall;
+uniform mat3 uToWalls[4];
+uniform vec2 uWallMs[4];
+uniform float uWallCount;
+uniform float uMasked;
+uniform sampler2D uLabels;
+uniform sampler2D uShading;
+uniform vec2 uCoverOrigin;
+uniform vec2 uCoverSize;
 uniform vec2 uView;
 uniform vec2 uWallM;
 uniform vec3 uBase;
@@ -106,8 +130,41 @@ vec3 wallpaper(vec2 q) {
   return mix(uBase, uAccent, max(lineMask(toLine, 0.005), lineMask(toDot, 0.022)));
 }
 
+float outlineAt(vec2 p) {
+  float border = min(min(segmentDistance(p, uC0, uC1), segmentDistance(p, uC1, uC2)),
+                     min(segmentDistance(p, uC2, uC3), segmentDistance(p, uC3, uC0)));
+  return uOutline * lineMask(border, 1.25);
+}
+
 void main() {
   vec2 p = vec2(vUv.x * uView.x, (1.0 - vUv.y) * uView.y);
+
+  if (uMasked > 0.5) {
+    // DataTextures keep the map's top row first, matching photo UV with y down.
+    vec2 mapUv = (p - uCoverOrigin) / uCoverSize;
+    float wall = floor(texture2D(uLabels, mapUv).r * 255.0 + 0.5);
+    float outline = outlineAt(p);
+    if (wall < 0.5 || wall > uWallCount) {
+      if (outline < 0.01) {
+        discard;
+      }
+      gl_FragColor = vec4(vec3(outline), outline);
+      return;
+    }
+    int index = int(wall) - 1;
+    vec3 h = uToWalls[index] * vec3(p, 1.0);
+    if (h.z <= 0.0) {
+      discard;
+    }
+    vec2 uv = h.xy / h.z;
+    vec3 color = wallpaper(uv * uWallMs[index]);
+    // 128 in the map means "leave the colour as it is".
+    color *= texture2D(uShading, mapUv).r * 2.0;
+    color = mix(color, vec3(1.0), outline);
+    gl_FragColor = vec4(color, 1.0);
+    return;
+  }
+
   vec3 h = uToWall * vec3(p, 1.0);
   vec2 uv = h.xy / h.z;
 
@@ -134,6 +191,31 @@ const rgb = (hex: string): Vector3 => {
   return new Vector3(((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255);
 };
 
+/** One-channel map from the wall finder, sampled with linear filtering. */
+export const createWallMapTexture = (data: Uint8Array, width: number, height: number): DataTexture => {
+  const texture = new DataTexture(data, width, height, RedFormat, UnsignedByteType);
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearFilter;
+  texture.wrapS = ClampToEdgeWrapping;
+  texture.wrapT = ClampToEdgeWrapping;
+  texture.colorSpace = NoColorSpace;
+  texture.generateMipmaps = false;
+  texture.needsUpdate = true;
+  return texture;
+};
+
+const emptyMapTexture = (): DataTexture => createWallMapTexture(new Uint8Array([0]), 1, 1);
+
+const setWallMatrix = (matrix: Matrix3, quad: Quad | undefined): void => {
+  const toWall = quad === undefined ? null : viewToWall(quad);
+  if (toWall === null) {
+    // A zero third row makes h.z stay 0, so the shader skips this wall.
+    matrix.set(0, 0, 0, 0, 0, 0, 0, 0, 0);
+    return;
+  }
+  matrix.set(...toWall);
+};
+
 type WallpaperOverlayProps = {
   quad: Quad;
   /** Size of the layer in points; `quad` is in the same space. */
@@ -142,11 +224,30 @@ type WallpaperOverlayProps = {
   swatch: string;
   pattern: WallpaperPattern;
   showOutline: boolean;
+  /**
+   * Wall-finder maps. When both are set together with `outlines`, wallpaper
+   * covers only wall pixels and is multiplied by the photo's shading.
+   */
+  labels?: DataTexture | null;
+  shading?: DataTexture | null;
+  /** View-space outline of each wall, wall 1 first. At most four are used. */
+  outlines?: readonly Quad[];
 };
 
-const WallpaperMesh = ({ quad, view, wallSizeM, swatch, pattern, showOutline }: WallpaperOverlayProps) => {
+const WallpaperMesh = ({
+  quad,
+  view,
+  wallSizeM,
+  swatch,
+  pattern,
+  showOutline,
+  labels = null,
+  shading = null,
+  outlines = NO_OUTLINES,
+}: WallpaperOverlayProps) => {
   const invalidate = useThree((state) => state.invalidate);
   const materialRef = useRef<ShaderMaterial>(null);
+  const placeholders = useMemo(() => ({ labels: emptyMapTexture(), shading: emptyMapTexture() }), []);
   const parameters = useMemo(
     () => ({
       vertexShader,
@@ -157,6 +258,14 @@ const WallpaperMesh = ({ quad, view, wallSizeM, swatch, pattern, showOutline }: 
       depthWrite: false,
       uniforms: {
         uToWall: { value: new Matrix3() },
+        uToWalls: { value: [new Matrix3(), new Matrix3(), new Matrix3(), new Matrix3()] },
+        uWallMs: { value: [new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1), new Vector2(1, 1)] },
+        uWallCount: { value: 0 },
+        uMasked: { value: 0 },
+        uLabels: { value: placeholders.labels },
+        uShading: { value: placeholders.shading },
+        uCoverOrigin: { value: new Vector2() },
+        uCoverSize: { value: new Vector2(1, 1) },
         uView: { value: new Vector2(1, 1) },
         uWallM: { value: new Vector2(1, 1) },
         uBase: { value: new Vector3() },
@@ -170,7 +279,15 @@ const WallpaperMesh = ({ quad, view, wallSizeM, swatch, pattern, showOutline }: 
         uOutline: { value: 0 },
       },
     }),
-    [],
+    [placeholders],
+  );
+
+  useEffect(
+    () => () => {
+      placeholders.labels.dispose();
+      placeholders.shading.dispose();
+    },
+    [placeholders],
   );
 
   useEffect(() => {
@@ -178,9 +295,11 @@ const WallpaperMesh = ({ quad, view, wallSizeM, swatch, pattern, showOutline }: 
     if (material === null) {
       return;
     }
-    const toWall = viewToWall(quad);
-    material.visible = toWall !== null;
     const { uniforms } = material;
+    const wallCount = Math.min(outlines.length, MAX_WALLS);
+    const masked = labels !== null && shading !== null && wallCount > 0;
+    const toWall = viewToWall(quad);
+    material.visible = masked || toWall !== null;
     if (toWall !== null) {
       (uniforms.uToWall.value as Matrix3).set(...toWall);
     }
@@ -194,8 +313,44 @@ const WallpaperMesh = ({ quad, view, wallSizeM, swatch, pattern, showOutline }: 
       (uniforms[`uC${index}`].value as Vector2).set(corner.x, corner.y);
     });
     uniforms.uOutline.value = showOutline ? 1 : 0;
+    uniforms.uMasked.value = masked ? 1 : 0;
+    uniforms.uWallCount.value = masked ? wallCount : 0;
+    uniforms.uLabels.value = labels ?? placeholders.labels;
+    uniforms.uShading.value = shading ?? placeholders.shading;
+
+    const matrices = uniforms.uToWalls.value as Matrix3[];
+    const sizes = uniforms.uWallMs.value as Vector2[];
+    for (let index = 0; index < MAX_WALLS; index += 1) {
+      const outline = masked ? outlines[index] : undefined;
+      setWallMatrix(matrices[index], outline);
+      const size =
+        outline === undefined
+          ? wallSizeM
+          : wallCount === 1
+            ? wallSizeM
+            : estimateWallSize(outline, null);
+      sizes[index].set(size.width, size.height);
+    }
+
+    if (masked && labels !== null) {
+      const cover = coverMapping({ width: labels.image.width, height: labels.image.height }, view);
+      (uniforms.uCoverOrigin.value as Vector2).set(cover.origin.x, cover.origin.y);
+      (uniforms.uCoverSize.value as Vector2).set(cover.size.width, cover.size.height);
+    }
     invalidate();
-  }, [quad, view, wallSizeM, swatch, pattern, showOutline, invalidate]);
+  }, [
+    quad,
+    view,
+    wallSizeM,
+    swatch,
+    pattern,
+    showOutline,
+    labels,
+    shading,
+    outlines,
+    placeholders,
+    invalidate,
+  ]);
 
   return (
     <mesh frustumCulled={false}>
