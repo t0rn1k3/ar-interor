@@ -2,12 +2,14 @@
   "name": "ai-ar-interior-design-platform",
   "version": "1.0.0",
   "private": true,
+  "main": "index.ts",
   "workspaces": [
     "apps/mobile",
     "packages/shared-types",
     "packages/design-system"
   ],
   "scripts": {
+    "start": "expo start",
     "mobile": "npm run start --workspace=mobile",
     "typecheck": "npm run typecheck --workspaces --if-present"
   }
