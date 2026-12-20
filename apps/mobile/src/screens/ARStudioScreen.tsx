@@ -75,7 +75,8 @@ const useARSupport = (enabled: boolean): ARSupport => {
     // Viro loads without throwing when its native side is missing and logs an
     // error per material instead, so check for the module before requiring it.
     const hasNativeAR =
-      NativeModules.VRTMaterialManager != null || TurboModuleRegistry.get('VRTMaterialManager') != null;
+      NativeModules.VRTMaterialManager != null ||
+      (TurboModuleRegistry != null && TurboModuleRegistry.get('VRTMaterialManager') != null);
     try {
       if (!hasNativeAR) {
         throw new Error('AR native module is unavailable');

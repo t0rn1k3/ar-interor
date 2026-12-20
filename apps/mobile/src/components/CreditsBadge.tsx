@@ -29,7 +29,8 @@ const styles = StyleSheet.create({
     borderColor: theme.border,
     borderRadius: theme.borderRadius,
     borderWidth: 1,
-    paddingHorizontal: 12,
+    maxWidth: 92,
+    paddingHorizontal: 8,
     paddingVertical: 6,
   },
   count: {
@@ -40,6 +41,7 @@ const styles = StyleSheet.create({
   label: {
     color: theme.textSecondary,
     fontSize: 11,
+    textAlign: 'center',
   },
 });
 

@@ -169,6 +169,7 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 12,
     padding: 16,
     borderBottomWidth: 1,
@@ -183,7 +184,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   headerText: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: 'bold',
     color: theme.textPrimary,
     flexShrink: 1,

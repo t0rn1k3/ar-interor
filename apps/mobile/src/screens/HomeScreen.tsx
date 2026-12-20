@@ -105,6 +105,7 @@ const styles = StyleSheet.create({
     borderBottomColor: theme.border,
     borderBottomWidth: 1,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     paddingHorizontal: theme.spacing,
     paddingVertical: 12,
@@ -112,6 +113,7 @@ const styles = StyleSheet.create({
   },
   headerText: {
     color: theme.textPrimary,
+    flexGrow: 1,
     flexShrink: 1,
     fontSize: 22,
     fontWeight: '700',
