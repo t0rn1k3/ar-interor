@@ -30,6 +30,7 @@ import StudioToolbar, { type StudioMode } from '../components/ar/StudioToolbar';
 import SurfaceCalculator from '../components/ar/SurfaceCalculator';
 import SurfaceKindPicker from '../components/ar/SurfaceKindPicker';
 import SurfaceProductPicker from '../components/ar/SurfaceProductPicker';
+import WallpaperPreview from '../components/ar/WallpaperPreview';
 import { surfaceProductsFor, type SurfaceProduct } from '../data/surfaceProducts';
 import { measureRoomVideo, type RoomMeasureStage } from '../services/roomMeasure';
 import { useStudioState } from '../state/StudioState';
@@ -137,6 +138,9 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
   // Kept apart from `measureState` so the last result stays usable while a new video is measured.
   const [measurement, setMeasurement] = useState<RoomMeasurement | null>(null);
   const [dockHeight, setDockHeight] = useState(0);
+  const [topHeight, setTopHeight] = useState(0);
+  // Without plane detection, walls open on the wallpaper preview; recording a video to measure is the other view.
+  const [wallView, setWallView] = useState<'preview' | 'measure'>('preview');
   const measureAbort = useRef<AbortController | null>(null);
 
   useEffect(() => () => measureAbort.current?.abort(), []);
@@ -303,6 +307,15 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
     ? // eslint-disable-next-line @typescript-eslint/no-require-imports
       (require('../components/ar/RoomScanView') as typeof import('../components/ar/RoomScanView')).default
     : null;
+  const canPreviewWall =
+    active &&
+    mode === 'surfaces' &&
+    surfaceKind === 'wall' &&
+    arSupport === 'unsupported' &&
+    surface !== undefined &&
+    surface.pattern !== null;
+  const previewingWall = canPreviewWall && wallView === 'preview';
+  const bottomInset = dockHeight > 0 ? dockHeight + DOCK_GAP : TOOLBAR_CLEARANCE;
 
   return (
     <View style={styles.container}>
@@ -323,11 +336,19 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
 
       {!active ? null : NativeRoomScan !== null ? (
         <NativeRoomScan activeKind={surfaceKind} material={material} onPlanesChange={onPlanesChange} />
-      ) : mode === 'surfaces' && arSupport === 'checking' ? null : mode === 'surfaces' ? (
+      ) : mode === 'surfaces' && arSupport === 'checking' ? null : previewingWall && surface !== undefined && surface.pattern !== null ? (
+        <WallpaperPreview
+          swatch={surface.swatch}
+          pattern={surface.pattern}
+          wallSizeM={focus}
+          topInset={topHeight}
+          bottomInset={bottomInset}
+        />
+      ) : mode === 'surfaces' ? (
         <RoomMeasureRecorder
           busy={measuring}
           status={measureStatusText(measureState)}
-          bottomInset={dockHeight > 0 ? dockHeight + DOCK_GAP : TOOLBAR_CLEARANCE}
+          bottomInset={bottomInset}
           onRecorded={(uri) => {
             void onRoomVideo(uri);
           }}
@@ -345,14 +366,17 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
         />
       ) : null}
 
-      {active && mode === 'surfaces' && arSupport === 'unsupported' && surface !== undefined ? (
+      {active && mode === 'surfaces' && arSupport === 'unsupported' && surface !== undefined && !previewingWall ? (
         <View
           pointerEvents="none"
           style={[styles.surfaceWash, { backgroundColor: surface.swatch }]}
         />
       ) : null}
 
-      <View style={styles.top}>
+      <View
+        style={styles.top}
+        onLayout={(event) => setTopHeight(event.nativeEvent.layout.y + event.nativeEvent.layout.height)}
+      >
         <View style={styles.topBar}>
           <TouchableOpacity
             style={styles.topButton}
@@ -381,6 +405,16 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
             measuring={measuring}
             saveState={saveState}
             onSave={onSave}
+            onChangeKind={() => setStep('pickKind')}
+            onChangeProduct={() => setStep('pickProduct')}
+            wallPreview={
+              canPreviewWall
+                ? {
+                    active: previewingWall,
+                    onToggle: () => setWallView((current) => (current === 'preview' ? 'measure' : 'preview')),
+                  }
+                : null
+            }
           />
         ) : null}
       </View>
@@ -398,13 +432,11 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
           />
         ) : mode === 'surfaces' ? (
           <SurfaceCalculator
-            listings={surfaces}
-            selectedId={surface?.product.id ?? ''}
+            product={surface ?? null}
             measuredSqm={measuredSqm}
             surfaceKind={surfaceKind}
             scannedSqm={scannedSqm}
             usingScan={scanDrivesArea}
-            onSelect={setSurfaceId}
             onChangeMeasuredSqm={onChangeMeasuredSqm}
             onUseScan={() => setUsingScan(true)}
           />

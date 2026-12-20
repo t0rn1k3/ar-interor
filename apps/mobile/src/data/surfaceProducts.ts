@@ -2,7 +2,18 @@ import type { CategorySlug } from '@ar-interior/shared-types';
 import type { SurfaceKind } from '../ar/roomScan';
 import { FEATURED_CATEGORIES, type FeaturedListing } from './featuredCatalog';
 
-export type SurfaceProduct = FeaturedListing & { kind: SurfaceKind };
+export type WallpaperStyle = 'linen' | 'plaster' | 'stripe' | 'brick' | 'trellis';
+
+/** Drawn procedurally over the camera so a wall can be previewed without texture files. */
+export interface WallpaperPattern {
+  style: WallpaperStyle;
+  /** Second color of the print; the swatch is the background. */
+  accent: string;
+  /** Pattern repeat in metres, so it stays true to scale on the wall. */
+  repeatM: number;
+}
+
+export type SurfaceProduct = FeaturedListing & { kind: SurfaceKind; pattern: WallpaperPattern | null };
 
 const CREATED_AT = '2026-01-01T00:00:00.000Z';
 
@@ -18,6 +29,7 @@ const surfaceProduct = (
   description: string,
   pricePerSqm: number,
   swatch: string,
+  pattern: WallpaperPattern | null = null,
 ): SurfaceProduct => {
   const categorySlug = CATEGORY_SLUG_BY_KIND[kind];
   const categoryId = FEATURED_CATEGORIES.find((item) => item.slug === categorySlug)?.id;
@@ -28,6 +40,7 @@ const surfaceProduct = (
   return {
     kind,
     swatch,
+    pattern,
     product: {
       id,
       category_id: categoryId,
@@ -90,12 +103,22 @@ export const SURFACE_PRODUCTS: readonly SurfaceProduct[] = [
     '#B8A48A',
   ),
   surfaceProduct(
+    '33333333-3333-4333-8333-333333333311',
+    'wall',
+    'Garden Trellis Sample',
+    'Cream wallpaper with a sage diamond trellis , two diamonds across each 53 cm roll.',
+    32.99,
+    '#EFE8D8',
+    { style: 'trellis', accent: '#5E7D6C', repeatM: 0.265 },
+  ),
+  surfaceProduct(
     '22222222-2222-4222-8222-222222222201',
     'wall',
     'Sage Wallpaper',
     'A beautiful sage green wallpaper with a minimalist design.',
     25.99,
     '#8FA396',
+    { style: 'linen', accent: '#7A8F81', repeatM: 0.012 },
   ),
   surfaceProduct(
     '33333333-3333-4333-8333-333333333312',
@@ -104,6 +127,7 @@ export const SURFACE_PRODUCTS: readonly SurfaceProduct[] = [
     'Textured linen-effect wallpaper in a soft beige.',
     22.99,
     '#D8CCB8',
+    { style: 'linen', accent: '#BFAF93', repeatM: 0.008 },
   ),
   surfaceProduct(
     '33333333-3333-4333-8333-333333333313',
@@ -112,6 +136,7 @@ export const SURFACE_PRODUCTS: readonly SurfaceProduct[] = [
     'Hand-troweled lime plaster in an earthy terracotta.',
     44.99,
     '#C06A4B',
+    { style: 'plaster', accent: '#A4553A', repeatM: 0.9 },
   ),
   surfaceProduct(
     '33333333-3333-4333-8333-333333333314',
@@ -120,6 +145,7 @@ export const SURFACE_PRODUCTS: readonly SurfaceProduct[] = [
     'Deep navy wallpaper with a fine tonal pinstripe.',
     29.99,
     '#2F3E5C',
+    { style: 'stripe', accent: '#5A6B8F', repeatM: 0.06 },
   ),
   surfaceProduct(
     '33333333-3333-4333-8333-333333333315',
@@ -128,6 +154,7 @@ export const SURFACE_PRODUCTS: readonly SurfaceProduct[] = [
     'Painted white brick-effect wall panels.',
     39.99,
     '#F1EFEA',
+    { style: 'brick', accent: '#C9C4B8', repeatM: 0.075 },
   ),
 ];
 

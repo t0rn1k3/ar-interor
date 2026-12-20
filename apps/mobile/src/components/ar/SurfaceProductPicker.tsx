@@ -1,7 +1,8 @@
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity } from 'react-native';
 import type { SurfaceKind } from '../../ar/roomScan';
 import type { SurfaceProduct } from '../../data/surfaceProducts';
 import { theme } from '../../theme/theme';
+import PatternSwatch from './PatternSwatch';
 import PickerSheet, { pickerStyles } from './PickerSheet';
 
 type SurfaceProductPickerProps = {
@@ -41,7 +42,7 @@ const SurfaceProductPicker = ({
               accessibilityState={{ selected: active }}
               accessibilityLabel={`Apply ${item.product.title}, $${item.product.price.toFixed(2)} per square metre`}
             >
-              <View style={[styles.swatch, { backgroundColor: item.swatch }]} />
+              <PatternSwatch swatch={item.swatch} pattern={item.pattern} size={32} />
               <Text style={styles.name} numberOfLines={1}>
                 {item.product.title}
               </Text>
@@ -72,13 +73,6 @@ const styles = StyleSheet.create({
   rowActive: {
     borderColor: theme.primary,
     borderWidth: 2,
-  },
-  swatch: {
-    borderColor: theme.border,
-    borderRadius: 8,
-    borderWidth: 1,
-    height: 32,
-    width: 32,
   },
   name: {
     color: theme.textPrimary,

@@ -135,6 +135,48 @@ export interface MeasureRoomJob {
   error: string | null;
 }
 
+/**
+ * A point in a photo, as fractions of the photo's width and height: (0, 0) is
+ * the top-left corner and (1, 1) the bottom-right.
+ */
+export interface ImagePoint {
+  x: number;
+  y: number;
+}
+
+/** One wall the AI worker found in a photo. Mirrors `WallOutline` in services/ai-3d-worker/main.py. */
+export interface WallOutline {
+  /** The value this wall's pixels have in the labels map; the first wall is 1. */
+  id: number;
+  /**
+   * Top-left, top-right, bottom-right, bottom-left. A corner that is out of
+   * the photo's view lies outside 0..1.
+   */
+  corners: [ImagePoint, ImagePoint, ImagePoint, ImagePoint];
+  /** Share of the photo's pixels that belong to this wall. */
+  area_fraction: number;
+}
+
+/**
+ * Response of the AI worker's `POST /segment-wall`. Mirrors `WallSegmentation`
+ * in services/ai-3d-worker/main.py — keep the two in sync. Both maps are
+ * base64 of `width * height` bytes, one per pixel, rows from top to bottom.
+ */
+export interface WallSegmentation {
+  /** Size of the two maps in pixels. They have the photo's proportions, not its size. */
+  width: number;
+  height: number;
+  /** 0 where there is no wall, otherwise the `id` of the wall. */
+  labels_b64: string;
+  /**
+   * The photo's brightness relative to the wall's usual brightness: 128 is
+   * unchanged, lower is shadow, higher is light.
+   */
+  shading_b64: string;
+  /** Ordered left to right. */
+  walls: WallOutline[];
+}
+
 /** Columns the client sends when saving a scan; the database fills in the rest. */
 export type NewRoomScan = Pick<RoomScan, 'room_name' | 'area_sqm' | 'wall_area_sqm' | 'scan_data'>;
 

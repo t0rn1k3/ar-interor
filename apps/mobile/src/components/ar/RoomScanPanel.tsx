@@ -24,6 +24,12 @@ type RoomScanPanelProps = {
   measuring: boolean;
   saveState: SaveScanState;
   onSave: () => void;
+  /** Reopens the floor / wall pop-up. */
+  onChangeKind: () => void;
+  /** Reopens the product pop-up for the current kind. */
+  onChangeProduct: () => void;
+  /** Switches walls between the wallpaper preview and video measuring, when plane detection is unavailable. */
+  wallPreview: { active: boolean; onToggle: () => void } | null;
 };
 
 const formatArea = (value: number | null): string => (value === null ? '–' : `${value.toFixed(1)} m²`);
@@ -45,6 +51,9 @@ const RoomScanPanel = ({
   measuring,
   saveState,
   onSave,
+  onChangeKind,
+  onChangeProduct,
+  wallPreview,
 }: RoomScanPanelProps) => {
   const saving = saveState.status === 'saving';
   const live = source === 'live';
@@ -63,6 +72,8 @@ const RoomScanPanel = ({
     status = saveState.message;
   } else if (saveState.status === 'saved') {
     status = `Saved as “${saveState.roomName}”.`;
+  } else if (wallPreview?.active === true) {
+    status = 'Point at the wall and drag the four dots onto its corners. Freeze the frame to keep it lined up.';
   } else if (support === 'unsupported') {
     status =
       source === 'video'
@@ -107,6 +118,34 @@ const RoomScanPanel = ({
             <Text style={styles.saveText}>Save scan</Text>
           )}
         </TouchableOpacity>
+      </View>
+      <View style={styles.actions}>
+        <TouchableOpacity
+          style={styles.action}
+          onPress={onChangeKind}
+          accessibilityRole="button"
+          accessibilityLabel="Switch between floor and wall"
+        >
+          <Text style={styles.actionText}>Floor / Wall</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.action}
+          onPress={onChangeProduct}
+          accessibilityRole="button"
+          accessibilityLabel="Change product"
+        >
+          <Text style={styles.actionText}>Change product</Text>
+        </TouchableOpacity>
+        {wallPreview !== null ? (
+          <TouchableOpacity
+            style={styles.action}
+            onPress={wallPreview.onToggle}
+            accessibilityRole="button"
+            accessibilityLabel={wallPreview.active ? 'Record a video to measure the room' : 'Preview the wallpaper on a wall'}
+          >
+            <Text style={styles.actionText}>{wallPreview.active ? 'Measure' : 'Preview'}</Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
       <Text style={[styles.status, saveState.status === 'error' && styles.statusError]}>{status}</Text>
     </View>
@@ -153,6 +192,26 @@ const styles = StyleSheet.create({
   },
   saveText: {
     color: theme.surface,
+    fontWeight: '700',
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+  },
+  action: {
+    alignItems: 'center',
+    backgroundColor: theme.surface,
+    borderColor: theme.border,
+    borderRadius: 12,
+    borderWidth: 1,
+    flex: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  actionText: {
+    color: theme.textPrimary,
+    fontSize: 13,
     fontWeight: '700',
   },
   status: {

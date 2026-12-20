@@ -7,59 +7,51 @@ import { theme } from '../../theme/theme';
 const WASTE_MARGIN_PERCENT = 10;
 
 type SurfaceCalculatorProps = {
-  listings: readonly FeaturedListing[];
-  selectedId: string;
+  /** The product chosen in the product pop-up, or `null` before one is picked. */
+  product: FeaturedListing | null;
   measuredSqm: string;
   surfaceKind: SurfaceKind | null;
   /** Area the scan found for the selected product's surface, or `null` before any scan. */
   scannedSqm: number | null;
   /** True while `measuredSqm` mirrors the scan rather than a typed value. */
   usingScan: boolean;
-  onSelect: (productId: string) => void;
   onChangeMeasuredSqm: (value: string) => void;
   onUseScan: () => void;
 };
 
 const SurfaceCalculator = ({
-  listings,
-  selectedId,
+  product,
   measuredSqm,
   surfaceKind,
   scannedSqm,
   usingScan,
-  onSelect,
   onChangeMeasuredSqm,
   onUseScan,
 }: SurfaceCalculatorProps) => {
-  const selected = listings.find((item) => item.product.id === selectedId);
   const measured = parseSqm(measuredSqm);
-  const quote = selected !== undefined && measured !== null ? quoteSurface(selected, measured) : null;
+  const quote = product !== null && measured !== null ? quoteSurface(product, measured) : null;
   const surfaceWord = surfaceKind === 'floor' ? 'Floor' : 'Wall';
 
   return (
     <View style={styles.panel}>
-      <Text style={styles.title}>Surface materials</Text>
-      <View style={styles.choices}>
-        {listings.map((item) => {
-          const active = item.product.id === selectedId;
-          return (
-            <TouchableOpacity
-              key={item.product.id}
-              style={[styles.choice, active && styles.choiceActive]}
-              onPress={() => onSelect(item.product.id)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              accessibilityLabel={`Apply ${item.product.title}`}
-            >
-              <View style={[styles.swatch, { backgroundColor: item.swatch }]} />
-              <Text style={[styles.choiceText, active && styles.choiceTextActive]}>
-                {item.product.title}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-      {selected !== undefined ? <Text style={styles.pbr}>{materialNote(selected)}</Text> : null}
+      {product !== null ? (
+        <>
+          <View
+            style={styles.product}
+            accessible
+            accessibilityLabel={`${product.product.title}, $${product.product.price.toFixed(2)} per square metre`}
+          >
+            <View style={[styles.swatch, { backgroundColor: product.swatch }]} />
+            <Text style={styles.title} numberOfLines={1}>
+              {product.product.title}
+            </Text>
+            <Text style={styles.price}>${product.product.price.toFixed(2)} / m²</Text>
+          </View>
+          <Text style={styles.pbr}>{materialNote(product)}</Text>
+        </>
+      ) : (
+        <Text style={styles.pbr}>No product selected.</Text>
+      )}
       <View style={styles.labelRow}>
         <Text style={styles.label}>
           {surfaceWord} area (sqm){usingScan && scannedSqm !== null ? ' · from scan' : ''}
@@ -134,45 +126,29 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     padding: 12,
   },
-  title: {
-    color: theme.textPrimary,
-    fontSize: 15,
-    fontWeight: '700',
-    marginBottom: 8,
-  },
-  choices: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 8,
-  },
-  choice: {
+  product: {
     alignItems: 'center',
-    backgroundColor: theme.surface,
-    borderColor: theme.border,
-    borderRadius: 12,
-    borderWidth: 1,
-    flex: 1,
     flexDirection: 'row',
-    gap: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  choiceActive: {
-    backgroundColor: theme.primary,
-    borderColor: theme.primary,
+    gap: 10,
+    marginBottom: 6,
   },
   swatch: {
+    borderColor: theme.border,
     borderRadius: 6,
-    height: 18,
-    width: 18,
+    borderWidth: 1,
+    height: 22,
+    width: 22,
   },
-  choiceText: {
+  title: {
     color: theme.textPrimary,
-    flexShrink: 1,
-    fontWeight: '600',
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '700',
   },
-  choiceTextActive: {
-    color: theme.surface,
+  price: {
+    color: theme.textSecondary,
+    fontSize: 14,
+    fontWeight: '600',
   },
   pbr: {
     color: theme.textSecondary,
