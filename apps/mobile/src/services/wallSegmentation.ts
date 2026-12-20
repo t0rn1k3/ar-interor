@@ -2,10 +2,9 @@ import type { WallOutline, WallSegmentation } from '@ar-interior/shared-types';
 import { fetch } from 'expo/fetch';
 import { File } from 'expo-file-system';
 
-// Read as a literal so Expo inlines it at build time.
-const workerUrl = (process.env.EXPO_PUBLIC_AI_WORKER_URL ?? '').replace(/\/+$/, '');
+import { aiWorkerUrl as workerUrl, isAiWorkerConfigured } from './aiWorkerUrl';
 
-export const isWallSegmentationConfigured = workerUrl !== '';
+export const isWallSegmentationConfigured = isAiWorkerConfigured;
 
 // Finding walls takes a few seconds. Without a limit, a phone that cannot reach
 // the laptop waits for as long as the operating system lets a connection hang.
@@ -33,7 +32,7 @@ export interface WallMaps {
  */
 export const segmentWall = async (photoUri: string, signal?: AbortSignal): Promise<WallMaps> => {
   if (!isWallSegmentationConfigured) {
-    throw new Error('Finding walls is not set up: EXPO_PUBLIC_AI_WORKER_URL is empty.');
+    throw new Error('Finding walls is not set up: the AI worker URL is empty.');
   }
 
   const form = new FormData();
@@ -76,7 +75,7 @@ const requestWalls = async (url: string, body: FormData, signal: AbortSignal): P
     }
     console.warn(`Wall-finding request failed: POST ${url}`, error);
     throw new Error(
-      'Could not reach the wall-finding service. Check that the phone and laptop share the same Wi-Fi.',
+      'Could not reach the wall-finding service. Start the AI worker on the laptop and keep the phone on the same Wi-Fi.',
     );
   }
   if (!response.ok) {

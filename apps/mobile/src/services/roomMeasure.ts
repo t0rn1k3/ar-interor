@@ -2,10 +2,9 @@ import type { MeasureRoomJob, RoomMeasurement } from '@ar-interior/shared-types'
 import { fetch, type FetchRequestInit } from 'expo/fetch';
 import { File } from 'expo-file-system';
 
-// Read as a literal so Expo inlines it at build time.
-const workerUrl = (process.env.EXPO_PUBLIC_AI_WORKER_URL ?? '').replace(/\/+$/, '');
+import { aiWorkerUrl as workerUrl, isAiWorkerConfigured } from './aiWorkerUrl';
 
-export const isRoomMeasureConfigured = workerUrl !== '';
+export const isRoomMeasureConfigured = isAiWorkerConfigured;
 
 const POLL_INTERVAL_MS = 2000;
 // The worker forgets finished jobs after an hour; give up well before that.
@@ -29,7 +28,7 @@ export const measureRoomVideo = async (
   { onStage, signal }: MeasureOptions = {},
 ): Promise<RoomMeasurement> => {
   if (!isRoomMeasureConfigured) {
-    throw new Error('Room measuring is not set up: EXPO_PUBLIC_AI_WORKER_URL is empty.');
+    throw new Error('Room measuring is not set up: the AI worker URL is empty.');
   }
 
   onStage?.('uploading');
@@ -74,7 +73,7 @@ const requestJob = async (url: string, init: FetchRequestInit): Promise<MeasureR
     }
     console.warn(`Measuring service request failed: ${init.method ?? 'GET'} ${url}`, error);
     throw new Error(
-      'Could not reach the measuring service. Check that the phone and laptop share the same Wi-Fi.',
+      'Could not reach the measuring service. Start the AI worker on the laptop and keep the phone on the same Wi-Fi.',
     );
   }
   if (!response.ok) {
