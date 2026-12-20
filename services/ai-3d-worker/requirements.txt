@@ -8,7 +8,7 @@
 fastapi>=0.115,<1
 uvicorn[standard]>=0.30,<1
 pydantic>=2.7,<3
-# FastAPI needs this to accept the uploaded room video.
+# FastAPI needs this to accept the uploaded room video and wall photo.
 python-multipart>=0.0.9
 
 # Room measurement. The pins below match the CUDA wheels installed in step 2.
@@ -23,3 +23,8 @@ opencv-python-headless>=4.10,<5
 # Room geometry: plane fitting is plain numpy; scipy finds connected patches.
 numpy>=2,<3
 scipy>=1.13,<2
+
+# Wall segmentation: SegFormer runs through transformers on the torch above;
+# Pillow reads the uploaded photo and applies its EXIF rotation.
+transformers>=5.27,<6
+pillow>=13,<14

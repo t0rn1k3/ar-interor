@@ -15,6 +15,7 @@ from pydantic import BaseModel, HttpUrl
 
 from room_geometry import RoomGeometryError
 from room_reconstruction import RoomReconstructionError, measure_room_video
+from wall_segmentation import WallSegmentationError, segment_wall_photo
 
 # Where finished models are published. Override per environment.
 OUTPUT_BASE_URL = os.environ.get(
@@ -22,10 +23,16 @@ OUTPUT_BASE_URL = os.environ.get(
 ).rstrip("/")
 
 MAX_VIDEO_BYTES = int(os.environ.get("MAX_VIDEO_MB", "500")) * 2**20
+MAX_PHOTO_BYTES = int(os.environ.get("MAX_PHOTO_MB", "25")) * 2**20
 UPLOAD_CHUNK_BYTES = 2**20
 VIDEO_SUFFIXES = {".mp4", ".mov", ".m4v", ".3gp", ".webm", ".mkv"}
+PHOTO_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
 # Finished jobs are forgotten after this long, so polling must happen sooner.
 JOB_TTL_S = 3600
+# Starlette renamed its constants for these two. The old names now warn, and
+# the new ones are missing from the older versions requirements.txt allows.
+HTTP_413_TOO_LARGE = 413
+HTTP_422_UNPROCESSABLE = 422
 
 logger = logging.getLogger("ai-3d-worker")
 
@@ -74,6 +81,37 @@ class MeasureRoomJob(BaseModel):
     error: str | None = None
 
 
+class Point(BaseModel):
+    x: float
+    y: float
+
+
+class WallOutline(BaseModel):
+    # The value this wall's pixels have in `labels_b64`; the first wall is 1.
+    id: int
+    # Top-left, top-right, bottom-right, bottom-left, as fractions of the
+    # image's width and height. A corner that is out of the photo's view lies
+    # outside 0..1.
+    corners: list[Point]
+    # Share of the image's pixels that belong to this wall.
+    area_fraction: float
+
+
+class WallSegmentation(BaseModel):
+    """Same shape as `WallSegmentation` in packages/shared-types. Both maps
+    are base64 of `width * height` bytes, one per pixel, rows top to bottom."""
+
+    width: int
+    height: int
+    # 0 where there is no wall, otherwise the `id` of the wall.
+    labels_b64: str
+    # The photo's brightness relative to the wall's usual brightness:
+    # 128 is unchanged, lower is shadow, higher is light.
+    shading_b64: str
+    # Ordered left to right.
+    walls: list[WallOutline]
+
+
 @dataclass
 class _Job:
     status: Literal["processing", "completed", "failed"] = "processing"
@@ -86,6 +124,9 @@ _jobs: dict[str, _Job] = {}
 _jobs_lock = threading.Lock()
 # One GPU, so measurements run one at a time; later uploads wait in the queue.
 _measure_queue = ThreadPoolExecutor(max_workers=1, thread_name_prefix="measure")
+# Photos get their own queue so one is not stuck behind a room video that takes
+# minutes. The wall model is small enough to share the GPU with a measurement.
+_segment_queue = ThreadPoolExecutor(max_workers=1, thread_name_prefix="segment")
 
 
 @app.get("/health")
@@ -112,7 +153,13 @@ def generate_3d(request: Generate3DRequest) -> Generate3DResponse:
 )
 def start_room_measurement(video: UploadFile) -> MeasureRoomJob:
     """Accept a room video and start measuring it; poll the returned job."""
-    video_path = _save_upload(video)
+    video_path = _save_upload(
+        video,
+        what="video",
+        suffixes=VIDEO_SUFFIXES,
+        default_suffix=".mp4",
+        max_bytes=MAX_VIDEO_BYTES,
+    )
     job_id = uuid4().hex
     with _jobs_lock:
         _forget_old_jobs()
@@ -132,21 +179,59 @@ def get_room_measurement(job_id: str) -> MeasureRoomJob:
         )
 
 
-def _save_upload(video: UploadFile) -> Path:
-    suffix = Path(video.filename or "").suffix.lower()
-    if suffix not in VIDEO_SUFFIXES:
-        suffix = ".mp4"
-    fd, name = tempfile.mkstemp(prefix="room-", suffix=suffix)
+@app.post("/segment-wall", response_model=WallSegmentation)
+def segment_wall(photo: UploadFile) -> WallSegmentation:
+    """Find the walls in a photo of a room. Answers once they are found."""
+    photo_path = _save_upload(
+        photo,
+        what="photo",
+        suffixes=PHOTO_SUFFIXES,
+        default_suffix=".jpg",
+        max_bytes=MAX_PHOTO_BYTES,
+    )
+    try:
+        # Waiting here keeps the photo on disk until the queue is done with it.
+        found = _segment_queue.submit(segment_wall_photo, photo_path).result()
+    except WallSegmentationError as exc:
+        raise HTTPException(HTTP_422_UNPROCESSABLE, str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Wall segmentation failed")
+        raise HTTPException(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "The walls could not be found. Please try again.",
+        ) from exc
+    finally:
+        photo_path.unlink(missing_ok=True)
+    return WallSegmentation.model_validate(found.to_dict())
+
+
+def _save_upload(
+    upload: UploadFile,
+    *,
+    what: str,
+    suffixes: set[str],
+    default_suffix: str,
+    max_bytes: int,
+) -> Path:
+    """Write an uploaded `what` ("video" or "photo") to a temporary file.
+
+    The suffix only has to be one the decoder accepts; whether the bytes
+    really are a video or a photo is found out when they are decoded.
+    """
+    suffix = Path(upload.filename or "").suffix.lower()
+    if suffix not in suffixes:
+        suffix = default_suffix
+    fd, name = tempfile.mkstemp(prefix=f"room-{what}-", suffix=suffix)
     path = Path(name)
     size = 0
     try:
         with os.fdopen(fd, "wb") as out:
-            while chunk := video.file.read(UPLOAD_CHUNK_BYTES):
+            while chunk := upload.file.read(UPLOAD_CHUNK_BYTES):
                 size += len(chunk)
-                if size > MAX_VIDEO_BYTES:
+                if size > max_bytes:
                     raise HTTPException(
-                        status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                        f"Video is larger than {MAX_VIDEO_BYTES // 2**20} MB.",
+                        HTTP_413_TOO_LARGE,
+                        f"{what.capitalize()} is larger than {max_bytes // 2**20} MB.",
                     )
                 out.write(chunk)
     except BaseException:
@@ -154,7 +239,7 @@ def _save_upload(video: UploadFile) -> Path:
         raise
     if size == 0:
         path.unlink(missing_ok=True)
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "The video is empty.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"The {what} is empty.")
     return path
 
 
