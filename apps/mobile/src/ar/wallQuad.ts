@@ -96,6 +96,42 @@ export const viewToWall = (quad: Quad): Mat3 | null => {
   return forward === null ? null : invert(forward);
 };
 
+/**
+ * Where a photo shown with `resizeMode="cover"` sits in its view. The photo is
+ * scaled until it fills the view and then centred, so the part that overflows is cut off.
+ */
+export interface CoverMapping {
+  /** The photo's top-left corner in view points. Zero or negative, since the overflow starts off-screen. */
+  origin: Point;
+  /** The whole photo's size in view points, cut-off parts included. */
+  size: { width: number; height: number };
+}
+
+/** Only the photo's proportions matter, so `image` can be in any unit. Both sizes must be positive. */
+export const coverMapping = (
+  image: { width: number; height: number },
+  view: { width: number; height: number },
+): CoverMapping => {
+  const scale = Math.max(view.width / image.width, view.height / image.height);
+  const size = { width: image.width * scale, height: image.height * scale };
+  return {
+    origin: { x: (view.width - size.width) / 2, y: (view.height - size.height) / 2 },
+    size,
+  };
+};
+
+/** Takes a point given as fractions of the photo's width and height to view points. */
+export const imageToView = ({ origin, size }: CoverMapping, point: Point): Point => ({
+  x: origin.x + point.x * size.width,
+  y: origin.y + point.y * size.height,
+});
+
+/** The reverse of `imageToView`. A point inside the view lands inside 0…1, because the photo covers the view. */
+export const viewToImage = ({ origin, size }: CoverMapping, point: Point): Point => ({
+  x: (point.x - origin.x) / size.width,
+  y: (point.y - origin.y) / size.height,
+});
+
 const distance = (a: Point, b: Point): number => Math.hypot(b.x - a.x, b.y - a.y);
 
 /**
