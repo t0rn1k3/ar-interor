@@ -29,8 +29,11 @@ type RoomScanPanelProps = {
   onChangeKind: () => void;
   /** Reopens the product pop-up for the current kind. */
   onChangeProduct: () => void;
-  /** Switches walls between the wallpaper preview and video measuring, when plane detection is unavailable. */
-  wallPreview: { active: boolean; onToggle: () => void } | null;
+  /**
+   * Switches between the surface preview (wall / floor outline) and video measuring,
+   * when plane detection is unavailable.
+   */
+  surfacePreview: { active: boolean; onToggle: () => void } | null;
 };
 
 const formatArea = (value: number | null): string => (value === null ? '–' : `${value.toFixed(1)} m²`);
@@ -49,7 +52,7 @@ const RoomScanPanel = ({
   onSave,
   onChangeKind,
   onChangeProduct,
-  wallPreview,
+  surfacePreview,
 }: RoomScanPanelProps) => {
   const { t, te } = useI18n();
   const saving = saveState.status === 'saving';
@@ -74,8 +77,8 @@ const RoomScanPanel = ({
     status = te(saveState.message);
   } else if (saveState.status === 'saved') {
     status = t('scanPanel.savedAs', { name: saveState.roomName });
-  } else if (wallPreview?.active === true) {
-    status = t('scanPanel.previewHint');
+  } else if (surfacePreview?.active === true) {
+    status = kind === 'floor' ? t('scanPanel.floorPreviewHint') : t('scanPanel.previewHint');
   } else if (support === 'unsupported') {
     status =
       source === 'video'
@@ -138,14 +141,22 @@ const RoomScanPanel = ({
         >
           <Text style={styles.actionText}>{t('scanPanel.changeProduct')}</Text>
         </TouchableOpacity>
-        {wallPreview !== null ? (
+        {surfacePreview !== null ? (
           <TouchableOpacity
             style={styles.action}
-            onPress={wallPreview.onToggle}
+            onPress={surfacePreview.onToggle}
             accessibilityRole="button"
-            accessibilityLabel={wallPreview.active ? t('scanPanel.measureA11y') : t('scanPanel.previewA11y')}
+            accessibilityLabel={
+              surfacePreview.active
+                ? t('scanPanel.measureA11y')
+                : kind === 'floor'
+                  ? t('scanPanel.floorPreviewA11y')
+                  : t('scanPanel.previewA11y')
+            }
           >
-            <Text style={styles.actionText}>{wallPreview.active ? t('scanPanel.measure') : t('scanPanel.preview')}</Text>
+            <Text style={styles.actionText}>
+              {surfacePreview.active ? t('scanPanel.measure') : t('scanPanel.preview')}
+            </Text>
           </TouchableOpacity>
         ) : null}
       </View>

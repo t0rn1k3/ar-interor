@@ -32,9 +32,11 @@ import SurfaceCalculator from '../components/ar/SurfaceCalculator';
 import SurfaceKindPicker from '../components/ar/SurfaceKindPicker';
 import SurfaceProductPicker from '../components/ar/SurfaceProductPicker';
 import WallFinishPicker from '../components/ar/WallFinishPicker';
+import FloorPreview from '../components/ar/FloorPreview';
 import WallpaperPreview from '../components/ar/WallpaperPreview';
 import LanguageSwitch from '../components/LanguageSwitch';
 import {
+  isFloorPattern,
   isWallpaperPattern,
   surfaceProductsFor,
   type SurfaceProduct,
@@ -141,8 +143,8 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
   const [measurement, setMeasurement] = useState<RoomMeasurement | null>(null);
   const [dockHeight, setDockHeight] = useState(0);
   const [topHeight, setTopHeight] = useState(0);
-  // Without plane detection, walls open on the wallpaper preview; recording a video to measure is the other view.
-  const [wallView, setWallView] = useState<'preview' | 'measure'>('preview');
+  // Without plane detection, walls / floors open on the outline preview; recording a video to measure is the other view.
+  const [surfaceView, setSurfaceView] = useState<'preview' | 'measure'>('preview');
   const [frozen, setFrozen] = useState(false);
   const [topChromeOpen, setTopChromeOpen] = useState(true);
   const [bottomChromeOpen, setBottomChromeOpen] = useState(true);
@@ -271,6 +273,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
       setSurfaceKind(kind);
       setSurfaceId('');
       setWallFinish(null);
+      setSurfaceView('preview');
     }
     setStep(kind === 'wall' ? 'pickFinish' : 'pickProduct');
   };
@@ -353,7 +356,16 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
     arSupport === 'unsupported' &&
     surface !== undefined &&
     isWallpaperPattern(surface.pattern);
-  const previewingWall = canPreviewWall && wallView === 'preview';
+  const canPreviewFloor =
+    active &&
+    mode === 'surfaces' &&
+    surfaceKind === 'floor' &&
+    arSupport === 'unsupported' &&
+    surface !== undefined &&
+    isFloorPattern(surface.pattern);
+  const previewingWall = canPreviewWall && surfaceView === 'preview';
+  const previewingFloor = canPreviewFloor && surfaceView === 'preview';
+  const previewingSurface = previewingWall || previewingFloor;
   const openBottomInset = dockHeight > 0 ? dockHeight + DOCK_GAP : TOOLBAR_CLEARANCE;
   const bottomInset = !bottomChromeOpen
     ? ARROW_CLEARANCE
@@ -411,6 +423,16 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
           controlsVisible={!frozen || bottomChromeOpen}
           onFrozenChange={onFrozenChange}
         />
+      ) : previewingFloor && surface !== undefined && isFloorPattern(surface.pattern) ? (
+        <FloorPreview
+          swatch={surface.swatch}
+          pattern={surface.pattern}
+          floorSizeM={focus}
+          topInset={previewTopInset}
+          bottomInset={bottomInset}
+          controlsVisible={!frozen || bottomChromeOpen}
+          onFrozenChange={onFrozenChange}
+        />
       ) : mode === 'surfaces' ? (
         <RoomMeasureRecorder
           busy={measuring}
@@ -433,7 +455,11 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
         />
       ) : null}
 
-      {active && mode === 'surfaces' && arSupport === 'unsupported' && surface !== undefined && !previewingWall ? (
+      {active &&
+      mode === 'surfaces' &&
+      arSupport === 'unsupported' &&
+      surface !== undefined &&
+      !previewingSurface ? (
         <View
           pointerEvents="none"
           style={[styles.surfaceWash, { backgroundColor: surface.swatch }]}
@@ -502,11 +528,12 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
             onSave={onSave}
             onChangeKind={() => setStep('pickKind')}
             onChangeProduct={() => setStep(surfaceKind === 'wall' && wallFinish === null ? 'pickFinish' : 'pickProduct')}
-            wallPreview={
-              canPreviewWall
+            surfacePreview={
+              canPreviewWall || canPreviewFloor
                 ? {
-                    active: previewingWall,
-                    onToggle: () => setWallView((current) => (current === 'preview' ? 'measure' : 'preview')),
+                    active: previewingSurface,
+                    onToggle: () =>
+                      setSurfaceView((current) => (current === 'preview' ? 'measure' : 'preview')),
                   }
                 : null
             }
