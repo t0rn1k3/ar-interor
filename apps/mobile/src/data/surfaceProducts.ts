@@ -4,6 +4,9 @@ import { FEATURED_CATEGORIES, type FeaturedListing } from './featuredCatalog';
 
 export type WallpaperStyle = 'linen' | 'plaster' | 'stripe' | 'brick' | 'trellis' | 'paint';
 
+/** Joint layout drawn for parquet, plank, and tile floors. */
+export type FloorStyle = 'plank' | 'herringbone' | 'chevron' | 'basketweave' | 'tile' | 'marble';
+
 /** Wall coverings split into printed finishes and solid paint colours. */
 export type WallFinish = 'wallpaper' | 'paint';
 
@@ -16,7 +19,45 @@ export interface WallpaperPattern {
   repeatM: number;
 }
 
-export type SurfaceProduct = FeaturedListing & { kind: SurfaceKind; pattern: WallpaperPattern | null };
+/** Board or tile layout in metres, so the preview matches a real floor size. */
+export interface FloorPattern {
+  style: FloorStyle;
+  /** Joint / vein / grout colour; the swatch is the board or tile face. */
+  accent: string;
+  /** Board or tile width across the short edge, in metres. */
+  boardWidthM: number;
+  /** Board or tile length along the long edge, in metres. */
+  boardLengthM: number;
+}
+
+export type SurfacePattern = WallpaperPattern | FloorPattern;
+
+export type SurfaceProduct = FeaturedListing & { kind: SurfaceKind; pattern: SurfacePattern | null };
+
+const WALLPAPER_STYLES: ReadonlySet<string> = new Set<WallpaperStyle>([
+  'linen',
+  'plaster',
+  'stripe',
+  'brick',
+  'trellis',
+  'paint',
+]);
+
+const FLOOR_STYLES: ReadonlySet<string> = new Set<FloorStyle>([
+  'plank',
+  'herringbone',
+  'chevron',
+  'basketweave',
+  'tile',
+  'marble',
+]);
+
+export const isWallpaperPattern = (
+  pattern: SurfacePattern | null | undefined,
+): pattern is WallpaperPattern => pattern != null && WALLPAPER_STYLES.has(pattern.style);
+
+export const isFloorPattern = (pattern: SurfacePattern | null | undefined): pattern is FloorPattern =>
+  pattern != null && FLOOR_STYLES.has(pattern.style);
 
 const CREATED_AT = '2026-01-01T00:00:00.000Z';
 
@@ -32,7 +73,7 @@ const surfaceProduct = (
   description: string,
   pricePerSqm: number,
   swatch: string,
-  pattern: WallpaperPattern | null = null,
+  pattern: SurfacePattern | null = null,
 ): SurfaceProduct => {
   const categorySlug = CATEGORY_SLUG_BY_KIND[kind];
   const categoryId = FEATURED_CATEGORIES.find((item) => item.slug === categorySlug)?.id;
@@ -83,9 +124,10 @@ export const SURFACE_PRODUCTS: readonly SurfaceProduct[] = [
     '22222222-2222-4222-8222-222222222202',
     'floor',
     'Oak Flooring',
-    'High-quality oak flooring with a natural finish.',
+    'Straight-laid oak planks with a natural finish, about 14 cm by 120 cm.',
     79.99,
     '#C4A574',
+    { style: 'plank', accent: '#A88858', boardWidthM: 0.14, boardLengthM: 1.2 },
   ),
   surfaceProduct(
     '33333333-3333-4333-8333-333333333302',
@@ -94,14 +136,43 @@ export const SURFACE_PRODUCTS: readonly SurfaceProduct[] = [
     'Herringbone walnut parquet with a warm satin finish.',
     109.99,
     '#6B4A33',
+    { style: 'herringbone', accent: '#4A3222', boardWidthM: 0.09, boardLengthM: 0.45 },
+  ),
+  surfaceProduct(
+    '33333333-3333-4333-8333-333333333306',
+    'floor',
+    'Chevron Oak',
+    'Chevron oak parquet with pointed joints and a light natural stain.',
+    119.99,
+    '#C9A56B',
+    { style: 'chevron', accent: '#A8884A', boardWidthM: 0.09, boardLengthM: 0.6 },
+  ),
+  surfaceProduct(
+    '33333333-3333-4333-8333-333333333307',
+    'floor',
+    'Basketweave Parquet',
+    'Woven square oak parquet in a classic basketweave layout.',
+    124.99,
+    '#B8956A',
+    { style: 'basketweave', accent: '#8F7348', boardWidthM: 0.08, boardLengthM: 0.32 },
+  ),
+  surfaceProduct(
+    '33333333-3333-4333-8333-333333333305',
+    'floor',
+    'Vinyl Plank',
+    'Waterproof vinyl plank in a light ash wood tone, wider than timber boards.',
+    34.99,
+    '#B8A48A',
+    { style: 'plank', accent: '#96806A', boardWidthM: 0.18, boardLengthM: 1.22 },
   ),
   surfaceProduct(
     '33333333-3333-4333-8333-333333333303',
     'floor',
     'Grey Concrete Tile',
-    'Large-format porcelain tile with a matte concrete look.',
+    'Large-format porcelain tile with a matte concrete look and narrow grout.',
     54.99,
     '#9A9A96',
+    { style: 'tile', accent: '#6E6E6A', boardWidthM: 0.6, boardLengthM: 0.6 },
   ),
   surfaceProduct(
     '33333333-3333-4333-8333-333333333304',
@@ -110,14 +181,7 @@ export const SURFACE_PRODUCTS: readonly SurfaceProduct[] = [
     'Polished white marble tile with soft grey veining.',
     139.99,
     '#E8E6E1',
-  ),
-  surfaceProduct(
-    '33333333-3333-4333-8333-333333333305',
-    'floor',
-    'Vinyl Plank',
-    'Waterproof vinyl plank in a light ash wood tone.',
-    34.99,
-    '#B8A48A',
+    { style: 'marble', accent: '#B0AEA8', boardWidthM: 0.6, boardLengthM: 0.6 },
   ),
   surfaceProduct(
     '33333333-3333-4333-8333-333333333311',

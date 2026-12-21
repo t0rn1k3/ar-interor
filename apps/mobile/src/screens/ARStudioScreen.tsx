@@ -34,7 +34,12 @@ import SurfaceProductPicker from '../components/ar/SurfaceProductPicker';
 import WallFinishPicker from '../components/ar/WallFinishPicker';
 import WallpaperPreview from '../components/ar/WallpaperPreview';
 import LanguageSwitch from '../components/LanguageSwitch';
-import { surfaceProductsFor, type SurfaceProduct, type WallFinish } from '../data/surfaceProducts';
+import {
+  isWallpaperPattern,
+  surfaceProductsFor,
+  type SurfaceProduct,
+  type WallFinish,
+} from '../data/surfaceProducts';
 import { useI18n } from '../i18n/I18nProvider';
 import { measureRoomVideo, type RoomMeasureStage } from '../services/roomMeasure';
 import { useStudioState } from '../state/StudioState';
@@ -347,7 +352,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
     surfaceKind === 'wall' &&
     arSupport === 'unsupported' &&
     surface !== undefined &&
-    surface.pattern !== null;
+    isWallpaperPattern(surface.pattern);
   const previewingWall = canPreviewWall && wallView === 'preview';
   const openBottomInset = dockHeight > 0 ? dockHeight + DOCK_GAP : TOOLBAR_CLEARANCE;
   const bottomInset = !bottomChromeOpen
@@ -394,7 +399,9 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
 
       {!active ? null : NativeRoomScan !== null ? (
         <NativeRoomScan activeKind={surfaceKind} material={material} onPlanesChange={onPlanesChange} />
-      ) : mode === 'surfaces' && arSupport === 'checking' ? null : previewingWall && surface !== undefined && surface.pattern !== null ? (
+      ) : mode === 'surfaces' && arSupport === 'checking' ? null : previewingWall &&
+        surface !== undefined &&
+        isWallpaperPattern(surface.pattern) ? (
         <WallpaperPreview
           swatch={surface.swatch}
           pattern={surface.pattern}
