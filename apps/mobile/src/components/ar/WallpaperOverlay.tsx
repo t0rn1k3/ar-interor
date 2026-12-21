@@ -22,6 +22,7 @@ const STYLE_INDEX: Record<WallpaperStyle, number> = {
   stripe: 2,
   brick: 3,
   trellis: 4,
+  paint: 5,
 };
 
 const MAX_WALLS = 4;
@@ -123,11 +124,15 @@ vec3 wallpaper(vec2 q) {
     float tint = hash(vec2(floor(bx), row)) * 0.06 + noise(q * 80.0) * 0.05;
     return mix(uBase * (1.0 - tint), uAccent, lineMask(toJoint, 0.005));
   }
-  vec2 g = q / r;
-  vec2 f = abs(fract(vec2(g.x + g.y, g.y - g.x)) - 0.5);
-  float toLine = (0.5 - max(f.x, f.y)) * r * 0.7071;
-  float toDot = length(f) * r * 0.7071;
-  return mix(uBase, uAccent, max(lineMask(toLine, 0.005), lineMask(toDot, 0.022)));
+  if (uStyle < 4.5) {
+    vec2 g = q / r;
+    vec2 f = abs(fract(vec2(g.x + g.y, g.y - g.x)) - 0.5);
+    float toLine = (0.5 - max(f.x, f.y)) * r * 0.7071;
+    float toDot = length(f) * r * 0.7071;
+    return mix(uBase, uAccent, max(lineMask(toLine, 0.005), lineMask(toDot, 0.022)));
+  }
+  // Solid paint keeps the stored hex; the photo's shading still sits on top.
+  return uBase;
 }
 
 float outlineAt(vec2 p) {

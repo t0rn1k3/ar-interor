@@ -31,9 +31,10 @@ import StudioToolbar, { type StudioMode } from '../components/ar/StudioToolbar';
 import SurfaceCalculator from '../components/ar/SurfaceCalculator';
 import SurfaceKindPicker from '../components/ar/SurfaceKindPicker';
 import SurfaceProductPicker from '../components/ar/SurfaceProductPicker';
+import WallFinishPicker from '../components/ar/WallFinishPicker';
 import WallpaperPreview from '../components/ar/WallpaperPreview';
 import LanguageSwitch from '../components/LanguageSwitch';
-import { surfaceProductsFor, type SurfaceProduct } from '../data/surfaceProducts';
+import { surfaceProductsFor, type SurfaceProduct, type WallFinish } from '../data/surfaceProducts';
 import { useI18n } from '../i18n/I18nProvider';
 import { measureRoomVideo, type RoomMeasureStage } from '../services/roomMeasure';
 import { useStudioState } from '../state/StudioState';
@@ -53,7 +54,7 @@ type MeasureState =
   | { status: 'error'; message: string };
 
 /** Launch pop-ups come first; the camera only mounts once the flow reaches `active`. */
-type StudioStep = 'pickMode' | 'pickKind' | 'pickProduct' | 'active';
+type StudioStep = 'pickMode' | 'pickKind' | 'pickFinish' | 'pickProduct' | 'active';
 
 // Keeps the recorder's button clear of the dock until the dock has been measured.
 const TOOLBAR_CLEARANCE = 96;
@@ -124,6 +125,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
   const [scale, setScale] = useState(1);
   const [rotation, setRotation] = useState(0);
   const [surfaceKind, setSurfaceKind] = useState<SurfaceKind | null>(null);
+  const [wallFinish, setWallFinish] = useState<WallFinish | null>(null);
   const [surfaceId, setSurfaceId] = useState('');
   const [typedSqm, setTypedSqm] = useState('12');
   const [usingScan, setUsingScan] = useState(true);
@@ -152,6 +154,10 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
   const surfaces = useMemo(
     () => (surfaceKind === null ? [] : surfaceProductsFor(surfaceKind)),
     [surfaceKind],
+  );
+  const pickerProducts = useMemo(
+    () => (surfaceKind === null ? [] : surfaceProductsFor(surfaceKind, surfaceKind === 'wall' ? wallFinish : null)),
+    [surfaceKind, wallFinish],
   );
 
   // Falls back to the first item so a selection exists as soon as the catalog arrives.
@@ -259,7 +265,13 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
     if (kind !== surfaceKind) {
       setSurfaceKind(kind);
       setSurfaceId('');
+      setWallFinish(null);
     }
+    setStep(kind === 'wall' ? 'pickFinish' : 'pickProduct');
+  };
+
+  const onPickFinish = (finish: WallFinish) => {
+    setWallFinish(finish);
     setStep('pickProduct');
   };
 
@@ -365,13 +377,19 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
         onSelect={onPickKind}
         onBack={() => setStep('pickMode')}
       />
+      <WallFinishPicker
+        visible={step === 'pickFinish'}
+        onSelect={onPickFinish}
+        onBack={() => setStep('pickKind')}
+      />
       <SurfaceProductPicker
         visible={step === 'pickProduct'}
         kind={surfaceKind}
-        products={surfaces}
+        finish={surfaceKind === 'wall' ? wallFinish : null}
+        products={pickerProducts}
         selectedId={surface?.product.id ?? null}
         onSelect={onPickProduct}
-        onBack={() => setStep('pickKind')}
+        onBack={() => setStep(surfaceKind === 'wall' ? 'pickFinish' : 'pickKind')}
       />
 
       {!active ? null : NativeRoomScan !== null ? (
@@ -476,7 +494,7 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
             saveState={saveState}
             onSave={onSave}
             onChangeKind={() => setStep('pickKind')}
-            onChangeProduct={() => setStep('pickProduct')}
+            onChangeProduct={() => setStep(surfaceKind === 'wall' && wallFinish === null ? 'pickFinish' : 'pickProduct')}
             wallPreview={
               canPreviewWall
                 ? {

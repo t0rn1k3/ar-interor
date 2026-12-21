@@ -1,6 +1,6 @@
-import { ScrollView, StyleSheet, Text, TouchableOpacity } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type { SurfaceKind } from '../../ar/roomScan';
-import type { SurfaceProduct } from '../../data/surfaceProducts';
+import { isPaint, type SurfaceProduct, type WallFinish } from '../../data/surfaceProducts';
 import { useI18n } from '../../i18n/I18nProvider';
 import { theme } from '../../theme/theme';
 import PatternSwatch from './PatternSwatch';
@@ -9,6 +9,7 @@ import PickerSheet, { pickerStyles } from './PickerSheet';
 type SurfaceProductPickerProps = {
   visible: boolean;
   kind: SurfaceKind | null;
+  finish: WallFinish | null;
   products: readonly SurfaceProduct[];
   selectedId: string | null;
   onSelect: (product: SurfaceProduct) => void;
@@ -18,26 +19,37 @@ type SurfaceProductPickerProps = {
 const SurfaceProductPicker = ({
   visible,
   kind,
+  finish,
   products,
   selectedId,
   onSelect,
   onBack,
 }: SurfaceProductPickerProps) => {
   const { t, productTitle } = useI18n();
+  const paints = kind === 'wall' && finish === 'paint';
+  const title =
+    kind === 'floor'
+      ? t('productPicker.floorTitle')
+      : paints
+        ? t('productPicker.paintTitle')
+        : t('productPicker.wallpaperTitle');
+  const subtitle = paints ? t('productPicker.paintSubtitle') : t('productPicker.subtitle');
 
   return (
     <PickerSheet
       visible={visible}
-      title={kind === 'floor' ? t('productPicker.floorTitle') : t('productPicker.wallTitle')}
-      subtitle={t('productPicker.subtitle')}
-      backLabel={t('productPicker.back')}
+      title={title}
+      subtitle={subtitle}
+      backLabel={finish === null ? t('productPicker.back') : t('productPicker.backToFinish')}
       onBack={onBack}
     >
       <ScrollView style={styles.list} contentContainerStyle={pickerStyles.options}>
         {products.map((item) => {
           const active = item.product.id === selectedId;
-          const title = productTitle(item.product.id, item.product.title);
+          const name = productTitle(item.product.id, item.product.title);
           const price = `$${item.product.price.toFixed(2)}`;
+          const hex = item.swatch.toUpperCase();
+          const paint = isPaint(item);
           return (
             <TouchableOpacity
               key={item.product.id}
@@ -45,12 +57,19 @@ const SurfaceProductPicker = ({
               onPress={() => onSelect(item)}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
-              accessibilityLabel={t('productPicker.apply', { title, price })}
+              accessibilityLabel={
+                paint
+                  ? t('productPicker.applyPaint', { title: name, hex, price })
+                  : t('productPicker.apply', { title: name, price })
+              }
             >
               <PatternSwatch swatch={item.swatch} pattern={item.pattern} size={32} />
-              <Text style={styles.name} numberOfLines={1}>
-                {title}
-              </Text>
+              <View style={styles.copy}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {name}
+                </Text>
+                {paint ? <Text style={styles.hex}>{hex}</Text> : null}
+              </View>
               <Text style={styles.price}>{t('productPicker.perSqm', { price })}</Text>
             </TouchableOpacity>
           );
@@ -63,6 +82,7 @@ const SurfaceProductPicker = ({
 const styles = StyleSheet.create({
   list: {
     flexGrow: 0,
+    maxHeight: 360,
   },
   row: {
     alignItems: 'center',
@@ -79,11 +99,20 @@ const styles = StyleSheet.create({
     borderColor: theme.primary,
     borderWidth: 2,
   },
+  copy: {
+    flex: 1,
+    gap: 2,
+  },
   name: {
     color: theme.textPrimary,
-    flex: 1,
     fontSize: 15,
     fontWeight: '600',
+  },
+  hex: {
+    color: theme.textSecondary,
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+    letterSpacing: 0.4,
   },
   price: {
     color: theme.textSecondary,

@@ -2,7 +2,10 @@ import type { CategorySlug } from '@ar-interior/shared-types';
 import type { SurfaceKind } from '../ar/roomScan';
 import { FEATURED_CATEGORIES, type FeaturedListing } from './featuredCatalog';
 
-export type WallpaperStyle = 'linen' | 'plaster' | 'stripe' | 'brick' | 'trellis';
+export type WallpaperStyle = 'linen' | 'plaster' | 'stripe' | 'brick' | 'trellis' | 'paint';
+
+/** Wall coverings split into printed finishes and solid paint colours. */
+export type WallFinish = 'wallpaper' | 'paint';
 
 /** Drawn procedurally over the camera so a wall can be previewed without texture files. */
 export interface WallpaperPattern {
@@ -59,6 +62,20 @@ const surfaceProduct = (
     },
   };
 };
+
+/** Solid paint colours kept in storage, each with the hex code shown in the picker. */
+const PAINTS: readonly { id: string; title: string; hex: string }[] = [
+  { id: '33333333-3333-4333-8333-333333333321', title: 'Chalk White', hex: '#F7F4EF' },
+  { id: '33333333-3333-4333-8333-333333333322', title: 'Warm Ivory', hex: '#E8DCC8' },
+  { id: '33333333-3333-4333-8333-333333333323', title: 'Sand', hex: '#D4C4A8' },
+  { id: '33333333-3333-4333-8333-333333333324', title: 'Greige', hex: '#B7A99A' },
+  { id: '33333333-3333-4333-8333-333333333325', title: 'Sage', hex: '#8E9A86' },
+  { id: '33333333-3333-4333-8333-333333333326', title: 'Olive', hex: '#6C7348' },
+  { id: '33333333-3333-4333-8333-333333333327', title: 'Sky Blue', hex: '#8AA4B8' },
+  { id: '33333333-3333-4333-8333-333333333328', title: 'Terracotta', hex: '#C46A4A' },
+  { id: '33333333-3333-4333-8333-333333333329', title: 'Blush', hex: '#D9A598' },
+  { id: '33333333-3333-4333-8333-333333333330', title: 'Ink', hex: '#2C3340' },
+];
 
 /** Dummy surface finishes; Sage Wallpaper and Oak Flooring share IDs with the featured catalog. */
 export const SURFACE_PRODUCTS: readonly SurfaceProduct[] = [
@@ -156,7 +173,31 @@ export const SURFACE_PRODUCTS: readonly SurfaceProduct[] = [
     '#F1EFEA',
     { style: 'brick', accent: '#C9C4B8', repeatM: 0.075 },
   ),
+  ...PAINTS.map((paint) =>
+    surfaceProduct(
+      paint.id,
+      'wall',
+      paint.title,
+      `Matte interior paint. Colour code ${paint.hex}.`,
+      12.99,
+      paint.hex,
+      { style: 'paint', accent: paint.hex, repeatM: 1 },
+    ),
+  ),
 ];
 
-export const surfaceProductsFor = (kind: SurfaceKind): readonly SurfaceProduct[] =>
-  SURFACE_PRODUCTS.filter((item) => item.kind === kind);
+export const isPaint = (product: SurfaceProduct): boolean => product.pattern?.style === 'paint';
+
+export const surfaceProductsFor = (
+  kind: SurfaceKind,
+  finish: WallFinish | null = null,
+): readonly SurfaceProduct[] =>
+  SURFACE_PRODUCTS.filter((item) => {
+    if (item.kind !== kind) {
+      return false;
+    }
+    if (kind !== 'wall' || finish === null) {
+      return true;
+    }
+    return finish === 'paint' ? isPaint(item) : !isPaint(item);
+  });
