@@ -12,6 +12,9 @@ export type Mat3 = readonly [number, number, number, number, number, number, num
 /** Typical ceiling height, used to size the pattern when the wall has not been measured. */
 export const DEFAULT_WALL_HEIGHT_M = 2.6;
 
+/** Assumed room depth when the floor has not been measured. */
+export const DEFAULT_FLOOR_DEPTH_M = 4;
+
 export const rectQuad = (left: number, top: number, right: number, bottom: number): Quad => [
   { x: left, y: top },
   { x: right, y: top },
@@ -150,4 +153,23 @@ export const estimateWallSize = (
   const tall = (distance(p0, p3) + distance(p1, p2)) / 2;
   const height = DEFAULT_WALL_HEIGHT_M;
   return { width: tall > 0 ? (height * across) / tall : height, height };
+};
+
+/**
+ * Real-world floor size for scaling the pattern. A measured floor wins (`height` is the
+ * depth / length into the room); otherwise the floor is taken to be {@link DEFAULT_FLOOR_DEPTH_M}
+ * deep and as wide as the outline's proportions suggest.
+ */
+export const estimateFloorSize = (
+  quad: Quad,
+  measured: { width: number; height: number } | null,
+): { width: number; height: number } => {
+  if (measured !== null && measured.width > 0 && measured.height > 0) {
+    return measured;
+  }
+  const [p0, p1, p2, p3] = quad;
+  const across = (distance(p0, p1) + distance(p3, p2)) / 2;
+  const deep = (distance(p0, p3) + distance(p1, p2)) / 2;
+  const height = DEFAULT_FLOOR_DEPTH_M;
+  return { width: deep > 0 ? (height * across) / deep : height, height };
 };
