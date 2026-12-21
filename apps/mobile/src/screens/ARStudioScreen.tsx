@@ -10,6 +10,7 @@ import {
   TurboModuleRegistry,
   View,
 } from 'react-native';
+import { floorPatternAlbedoUri } from '../ar/floorPatternTexture';
 import {
   buildMeasuredRoomScan,
   buildRoomScan,
@@ -172,18 +173,54 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
   const surface = surfaces.find((item) => item.product.id === surfaceId) ?? surfaces[0];
   const placedModel = placed === undefined ? null : bundledModelFor(placed.product);
 
+  // Cache of the last written 1 m pattern PNG; ignored when product id no longer matches.
+  const [floorAlbedo, setFloorAlbedo] = useState<{ id: string; uri: string } | null>(null);
+  useEffect(() => {
+    if (
+      arSupport !== 'supported' ||
+      surface === undefined ||
+      surface.kind !== 'floor' ||
+      !isFloorPattern(surface.pattern)
+    ) {
+      return;
+    }
+    const id = surface.product.id;
+    let active = true;
+    void floorPatternAlbedoUri(id, surface.swatch, surface.pattern)
+      .then((uri) => {
+        if (active) {
+          setFloorAlbedo({ id, uri });
+        }
+      })
+      .catch(() => {
+        // RoomScanView keeps the swatch colour when no albedo URI is set.
+      });
+    return () => {
+      active = false;
+    };
+  }, [arSupport, surface]);
+
+  const floorAlbedoUrl =
+    arSupport === 'supported' &&
+    surface !== undefined &&
+    surface.kind === 'floor' &&
+    isFloorPattern(surface.pattern) &&
+    floorAlbedo?.id === surface.product.id
+      ? floorAlbedo.uri
+      : null;
+
   const material = useMemo<SurfaceMaterial | null>(
     () =>
       surface === undefined
         ? null
         : {
             key: surface.product.id,
-            albedoUrl: surface.product.texture_albedo_url,
+            albedoUrl: floorAlbedoUrl ?? surface.product.texture_albedo_url,
             normalUrl: surface.product.texture_normal_url,
             roughnessUrl: surface.product.texture_roughness_url,
             color: surface.swatch,
           },
-    [surface],
+    [surface, floorAlbedoUrl],
   );
 
   // Planes found in this session win, then this session's video measurement, then the last saved scan.

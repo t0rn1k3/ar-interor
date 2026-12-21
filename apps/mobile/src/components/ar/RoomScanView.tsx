@@ -50,9 +50,10 @@ export const useARSupport = (): ARSupport => {
 
 const registered = new Set<string>();
 
-/** Viro materials are global and named; each product's material is registered once. */
+/** Viro materials are global and named; texture vs flat colour use different names so a late albedo can replace the swatch. */
 const materialNameFor = (material: SurfaceMaterial): string => {
-  const name = `surface-${material.key}`;
+  const name =
+    material.albedoUrl !== null ? `surface-${material.key}-tex` : `surface-${material.key}`;
   if (!registered.has(name)) {
     ViroMaterials.createMaterials({
       [name]: {
