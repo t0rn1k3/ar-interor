@@ -1,6 +1,7 @@
 import type { RoomMeasurement } from '@ar-interior/shared-types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Animated,
   NativeModules,
   Platform,
   StyleSheet,
@@ -58,6 +59,11 @@ type StudioStep = 'pickMode' | 'pickKind' | 'pickProduct' | 'active';
 const TOOLBAR_CLEARANCE = 96;
 // The dock's own `bottom` offset plus a gap above it.
 const DOCK_GAP = 28;
+// Room left for the restore arrows once the studio chrome slides away.
+const ARROW_CLEARANCE = 56;
+const CHROME_SLIDE_MS = 220;
+// Gap kept under each open panel so the hide arrows sit clear of the photo controls.
+const CHROME_ARROW_GAP = 44;
 
 type ARSupport = 'checking' | 'supported' | 'unsupported';
 
@@ -130,6 +136,11 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
   const [topHeight, setTopHeight] = useState(0);
   // Without plane detection, walls open on the wallpaper preview; recording a video to measure is the other view.
   const [wallView, setWallView] = useState<'preview' | 'measure'>('preview');
+  const [frozen, setFrozen] = useState(false);
+  const [topChromeOpen, setTopChromeOpen] = useState(true);
+  const [bottomChromeOpen, setBottomChromeOpen] = useState(true);
+  const [topSlide] = useState(() => new Animated.Value(0));
+  const [bottomSlide] = useState(() => new Animated.Value(0));
   const measureAbort = useRef<AbortController | null>(null);
 
   useEffect(() => () => measureAbort.current?.abort(), []);
@@ -290,6 +301,28 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
     }
   };
 
+  const onFrozenChange = useCallback((next: boolean) => {
+    setFrozen(next);
+    setTopChromeOpen(!next);
+    setBottomChromeOpen(!next);
+  }, []);
+
+  useEffect(() => {
+    Animated.timing(topSlide, {
+      toValue: topChromeOpen ? 0 : 1,
+      duration: CHROME_SLIDE_MS,
+      useNativeDriver: true,
+    }).start();
+  }, [topChromeOpen, topSlide]);
+
+  useEffect(() => {
+    Animated.timing(bottomSlide, {
+      toValue: bottomChromeOpen ? 0 : 1,
+      duration: CHROME_SLIDE_MS,
+      useNativeDriver: true,
+    }).start();
+  }, [bottomChromeOpen, bottomSlide]);
+
   const scanning = active && mode === 'surfaces' && arSupport === 'supported';
   const measuring = measureState.status === 'uploading' || measureState.status === 'measuring';
   const NativeRoomScan = scanning
@@ -304,7 +337,13 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
     surface !== undefined &&
     surface.pattern !== null;
   const previewingWall = canPreviewWall && wallView === 'preview';
-  const bottomInset = dockHeight > 0 ? dockHeight + DOCK_GAP : TOOLBAR_CLEARANCE;
+  const openBottomInset = dockHeight > 0 ? dockHeight + DOCK_GAP : TOOLBAR_CLEARANCE;
+  const bottomInset = !bottomChromeOpen
+    ? ARROW_CLEARANCE
+    : openBottomInset + (frozen ? CHROME_ARROW_GAP : 0);
+  const previewTopInset = topChromeOpen ? topHeight : ARROW_CLEARANCE;
+  const topHideDistance = Math.max(topHeight, 120) + 24;
+  const bottomHideDistance = Math.max(dockHeight, 120) + 24;
   const measureStatus =
     measureState.status === 'idle'
       ? null
@@ -342,8 +381,10 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
           swatch={surface.swatch}
           pattern={surface.pattern}
           wallSizeM={focus}
-          topInset={topHeight}
+          topInset={previewTopInset}
           bottomInset={bottomInset}
+          controlsVisible={!frozen || bottomChromeOpen}
+          onFrozenChange={onFrozenChange}
         />
       ) : mode === 'surfaces' ? (
         <RoomMeasureRecorder
@@ -374,8 +415,23 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
         />
       ) : null}
 
-      <View
-        style={styles.top}
+      <Animated.View
+        accessibilityElementsHidden={!topChromeOpen}
+        importantForAccessibility={topChromeOpen ? 'yes' : 'no-hide-descendants'}
+        pointerEvents={topChromeOpen ? 'auto' : 'none'}
+        style={[
+          styles.top,
+          {
+            transform: [
+              {
+                translateY: topSlide.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, -topHideDistance],
+                }),
+              },
+            ],
+          },
+        ]}
         onLayout={(event) => setTopHeight(event.nativeEvent.layout.y + event.nativeEvent.layout.height)}
       >
         <View style={styles.topBar}>
@@ -397,6 +453,16 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
             >
               <Text style={styles.topButtonText}>{t('common.cart')}</Text>
             </TouchableOpacity>
+            {frozen ? (
+              <TouchableOpacity
+                style={styles.chromeArrowInline}
+                onPress={() => setTopChromeOpen(false)}
+                accessibilityRole="button"
+                accessibilityLabel={t('studio.hideTop')}
+              >
+                <Text style={styles.chromeArrowText}>▲</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         </View>
         {active && mode === 'surfaces' ? (
@@ -421,9 +487,38 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
             }
           />
         ) : null}
-      </View>
+      </Animated.View>
 
-      <View style={styles.dock} onLayout={(event) => setDockHeight(event.nativeEvent.layout.height)}>
+      {frozen && !topChromeOpen ? (
+        <TouchableOpacity
+          style={[styles.chromeArrow, styles.topArrow, { top: 12 }]}
+          onPress={() => setTopChromeOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={t('studio.showTop')}
+        >
+          <Text style={styles.chromeArrowText}>▼</Text>
+        </TouchableOpacity>
+      ) : null}
+
+      <Animated.View
+        accessibilityElementsHidden={!bottomChromeOpen}
+        importantForAccessibility={bottomChromeOpen ? 'yes' : 'no-hide-descendants'}
+        pointerEvents={bottomChromeOpen ? 'auto' : 'none'}
+        style={[
+          styles.dock,
+          {
+            transform: [
+              {
+                translateY: bottomSlide.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0, bottomHideDistance],
+                }),
+              },
+            ],
+          },
+        ]}
+        onLayout={(event) => setDockHeight(event.nativeEvent.layout.height)}
+      >
         {!active ? null : mode === 'furniture' ? (
           <FurnitureControls
             listings={furniture}
@@ -446,7 +541,24 @@ const ARStudioScreen = ({ onBack, onOpenCart, onOpenAIRedesign }: ARStudioScreen
           />
         ) : null}
         <StudioToolbar mode={mode} onChangeMode={onToolbarMode} onOpenAIRedesign={onOpenAIRedesign} />
-      </View>
+      </Animated.View>
+
+      {frozen ? (
+        <TouchableOpacity
+          style={[
+            styles.chromeArrow,
+            styles.bottomArrow,
+            {
+              bottom: bottomChromeOpen ? (dockHeight > 0 ? dockHeight + 4 : 16) : 16,
+            },
+          ]}
+          onPress={() => setBottomChromeOpen((current) => !current)}
+          accessibilityRole="button"
+          accessibilityLabel={bottomChromeOpen ? t('studio.hideBottom') : t('studio.showBottom')}
+        >
+          <Text style={styles.chromeArrowText}>{bottomChromeOpen ? '▼' : '▲'}</Text>
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 };
@@ -455,6 +567,7 @@ const styles = StyleSheet.create({
   container: {
     backgroundColor: theme.background,
     flex: 1,
+    overflow: 'hidden',
   },
   surfaceWash: {
     bottom: 0,
@@ -498,6 +611,43 @@ const styles = StyleSheet.create({
     left: 16,
     position: 'absolute',
     right: 16,
+  },
+  chromeArrow: {
+    alignItems: 'center',
+    alignSelf: 'center',
+    backgroundColor: 'rgba(248, 247, 244, 0.92)',
+    borderColor: 'rgba(255, 255, 255, 0.85)',
+    borderRadius: 18,
+    borderWidth: 1,
+    height: 36,
+    justifyContent: 'center',
+    position: 'absolute',
+    width: 56,
+    zIndex: 4,
+  },
+  topArrow: {
+    left: '50%',
+    marginLeft: -28,
+  },
+  chromeArrowInline: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(248, 247, 244, 0.92)',
+    borderColor: 'rgba(255, 255, 255, 0.85)',
+    borderRadius: 18,
+    borderWidth: 1,
+    height: 36,
+    justifyContent: 'center',
+    width: 44,
+  },
+  bottomArrow: {
+    left: '50%',
+    marginLeft: -28,
+  },
+  chromeArrowText: {
+    color: theme.textPrimary,
+    fontSize: 16,
+    fontWeight: '700',
+    lineHeight: 18,
   },
 });
 

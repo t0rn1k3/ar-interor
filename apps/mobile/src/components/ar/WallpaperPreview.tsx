@@ -44,6 +44,9 @@ type WallpaperPreviewProps = {
   /** Space taken by the panels above and the dock below, kept clear for the default outline. */
   topInset: number;
   bottomInset: number;
+  /** Hide freeze / adjust controls while the studio chrome is off-screen. */
+  controlsVisible?: boolean;
+  onFrozenChange?: (frozen: boolean) => void;
 };
 
 type Size = { width: number; height: number };
@@ -157,7 +160,15 @@ const CornerHandle = ({ index, x, y, onGrab, onDrag }: CornerHandleProps) => {
   );
 };
 
-const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }: WallpaperPreviewProps) => {
+const WallpaperPreview = ({
+  swatch,
+  pattern,
+  wallSizeM,
+  topInset,
+  bottomInset,
+  controlsVisible = true,
+  onFrozenChange,
+}: WallpaperPreviewProps) => {
   const { t, te } = useI18n();
   const focused = useIsFocused();
   const [permission, requestPermission] = useCameraPermissions();
@@ -185,6 +196,18 @@ const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }:
   const originalWalls = useRef<EditableWall[]>([]);
   const showCamera = focused && permission?.granted === true && frozenUri === null;
   const masked = maps !== null && walls.length > 0;
+  const frozen = frozenUri !== null;
+
+  useEffect(() => {
+    onFrozenChange?.(frozen);
+  }, [frozen, onFrozenChange]);
+
+  useEffect(
+    () => () => {
+      onFrozenChange?.(false);
+    },
+    [onFrozenChange],
+  );
 
   useEffect(() => {
     quadRef.current = quad;
@@ -533,62 +556,64 @@ const WallpaperPreview = ({ swatch, pattern, wallSizeM, topInset, bottomInset }:
         </View>
       ) : null}
 
-      {status !== null ? (
+      {status !== null && controlsVisible ? (
         <View style={[styles.statusWrap, { bottom: bottomInset + CONTROLS_HEIGHT }]} pointerEvents="none">
           <Text style={styles.status}>{status}</Text>
         </View>
       ) : null}
 
-      <View style={[styles.controls, { bottom: bottomInset }]}>
-        <ControlButton
-          label={frozenUri !== null ? t('wallpaper.live') : freezing ? t('wallpaper.freezing') : t('wallpaper.freeze')}
-          accessibilityLabel={frozenUri !== null ? t('wallpaper.liveA11y') : t('wallpaper.freezeA11y')}
-          disabled={freezing || (frozenUri === null && !ready)}
-          onPress={() => {
-            void onFreeze();
-          }}
-        />
-        {masked ? (
+      {controlsVisible ? (
+        <View style={[styles.controls, { bottom: bottomInset }]}>
           <ControlButton
-            label={coverMode === 'all' ? t('wallpaper.allWalls') : t('wallpaper.thisWall')}
-            accessibilityLabel={coverMode === 'all' ? t('wallpaper.coverThis') : t('wallpaper.coverAll')}
-            disabled={finding}
+            label={frozenUri !== null ? t('wallpaper.live') : freezing ? t('wallpaper.freezing') : t('wallpaper.freeze')}
+            accessibilityLabel={frozenUri !== null ? t('wallpaper.liveA11y') : t('wallpaper.freezeA11y')}
+            disabled={freezing || (frozenUri === null && !ready)}
             onPress={() => {
-              if (coverMode === 'all') {
-                selectThisWall();
-              } else {
-                setCoverMode('all');
-              }
+              void onFreeze();
             }}
           />
-        ) : findError !== null ? (
+          {masked ? (
+            <ControlButton
+              label={coverMode === 'all' ? t('wallpaper.allWalls') : t('wallpaper.thisWall')}
+              accessibilityLabel={coverMode === 'all' ? t('wallpaper.coverThis') : t('wallpaper.coverAll')}
+              disabled={finding}
+              onPress={() => {
+                if (coverMode === 'all') {
+                  selectThisWall();
+                } else {
+                  setCoverMode('all');
+                }
+              }}
+            />
+          ) : findError !== null ? (
+            <ControlButton
+              label={t('wallpaper.fill')}
+              accessibilityLabel={t('wallpaper.fillA11y')}
+              disabled={finding}
+              onPress={() => view !== null && setQuad(rectQuad(0, 0, view.width, view.height))}
+            />
+          ) : null}
           <ControlButton
-            label={t('wallpaper.fill')}
-            accessibilityLabel={t('wallpaper.fillA11y')}
+            label={t('wallpaper.reset')}
+            accessibilityLabel={t('wallpaper.resetA11y')}
             disabled={finding}
-            onPress={() => view !== null && setQuad(rectQuad(0, 0, view.width, view.height))}
+            onPress={resetOutline}
           />
-        ) : null}
-        <ControlButton
-          label={t('wallpaper.reset')}
-          accessibilityLabel={t('wallpaper.resetA11y')}
-          disabled={finding}
-          onPress={resetOutline}
-        />
-        <ControlButton
-          label={editing ? t('wallpaper.done') : t('wallpaper.adjust')}
-          accessibilityLabel={editing ? t('wallpaper.hideHandles') : t('wallpaper.showHandles')}
-          primary
-          disabled={finding}
-          onPress={() => {
-            if (!editing && masked && selectedId === null) {
-              const id = largestWallId(walls);
-              setSelectedId(id);
-            }
-            setEditing((current) => !current);
-          }}
-        />
-      </View>
+          <ControlButton
+            label={editing ? t('wallpaper.done') : t('wallpaper.adjust')}
+            accessibilityLabel={editing ? t('wallpaper.hideHandles') : t('wallpaper.showHandles')}
+            primary
+            disabled={finding}
+            onPress={() => {
+              if (!editing && masked && selectedId === null) {
+                const id = largestWallId(walls);
+                setSelectedId(id);
+              }
+              setEditing((current) => !current);
+            }}
+          />
+        </View>
+      ) : null}
     </View>
   );
 };

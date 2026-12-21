@@ -94,6 +94,10 @@ export const ka: Messages = {
     measureFailed: 'ოთახის გაზომვა ვერ მოხერხდა.',
     roomScanName: 'ოთახის სკანი {date}',
     roomMeasuredName: 'გაზომილი ოთახი {date}',
+    showTop: 'ზედა პანელების ჩვენება',
+    hideTop: 'ზედა პანელების დამალვა',
+    showBottom: 'ქვედა პანელების ჩვენება',
+    hideBottom: 'ქვედა პანელების დამალვა',
   },
   cameraMode: {
     title: 'რისი გაკეთება გსურთ?',

@@ -92,6 +92,10 @@ export const en = {
     measureFailed: 'The room could not be measured.',
     roomScanName: 'Room scan {date}',
     roomMeasuredName: 'Room measured {date}',
+    showTop: 'Show the top panels',
+    hideTop: 'Hide the top panels',
+    showBottom: 'Show the bottom panels',
+    hideBottom: 'Hide the bottom panels',
   },
   cameraMode: {
     title: 'What would you like to do?',
