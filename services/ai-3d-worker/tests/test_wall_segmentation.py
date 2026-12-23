@@ -166,6 +166,21 @@ class WallSegmentationTest(unittest.TestCase):
         self.assert_outline(result.walls[0], corners)
         self.assert_labels(result, wall)
 
+    def test_thin_wall_above_furniture_is_kept(self):
+        # A bed or curtains can leave only a few pixels of wall above them.
+        # Opening with the close radius would erase that strip.
+        corners = [(30, 40), (450, 40), (450, 320), (30, 320)]
+        furniture = rectangle(80, 43, 400, 320)
+        wall = quad(corners) & ~furniture
+        strip = rectangle(80, 40, 400, 43)
+        self.assertEqual(int(strip.sum()), 3 * 320)
+        result = segment_walls(photo((wall, WALL), (furniture, 90)), wall)
+        self.assertEqual(len(result.walls), 1)
+        labels, _ = maps(result)
+        self.assertTrue((labels[strip] > 0).all())
+        self.assertLess(labels[furniture].mean(), 0.02)
+        self.assert_labels(result, wall)
+
     def test_door_and_picture_are_not_room_corners(self):
         # Both have long upright sides, but a door's are at the edge of the
         # wall area and a picture's are much shorter than the wall.

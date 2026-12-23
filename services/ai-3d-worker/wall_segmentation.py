@@ -41,7 +41,10 @@ MIN_PHOTO_SIDE_PX = 64
 MAX_WALLS = 4
 # Wall areas smaller than this share of the image are left uncovered.
 MIN_WALL_FRACTION = 0.03
+# Close still uses this radius to fill pinholes. Open is weaker so a wall
+# strip only a few pixels tall above a bed or curtains is kept.
 CLEAN_RADIUS_FRACTION = 0.004
+OPEN_RADIUS_PX = 1
 
 # Room corners: long, near-vertical lines well inside the wall area.
 MAX_CORNER_TILT_TAN = tan(radians(20))
@@ -294,18 +297,25 @@ def _shrink_mask(mask: np.ndarray) -> np.ndarray:
     return covered > 127
 
 
-def _disc(fraction: float, shape: tuple[int, ...]) -> np.ndarray:
-    radius = max(1, round(fraction * max(shape)))
+def _disc_px(radius: int) -> np.ndarray:
+    radius = max(1, radius)
     return cv2.getStructuringElement(
         cv2.MORPH_ELLIPSE, (2 * radius + 1, 2 * radius + 1)
     )
 
 
+def _disc(fraction: float, shape: tuple[int, ...]) -> np.ndarray:
+    return _disc_px(round(fraction * max(shape)))
+
+
 def _clean_mask(mask: np.ndarray) -> np.ndarray:
     """Remove specks of wall and fill pinholes in it."""
-    disc = _disc(CLEAN_RADIUS_FRACTION, mask.shape)
-    cleaned = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_OPEN, disc)
-    return cv2.morphologyEx(cleaned, cv2.MORPH_CLOSE, disc).astype(bool)
+    opened = cv2.morphologyEx(
+        mask.astype(np.uint8), cv2.MORPH_OPEN, _disc_px(OPEN_RADIUS_PX)
+    )
+    return cv2.morphologyEx(
+        opened, cv2.MORPH_CLOSE, _disc(CLEAN_RADIUS_FRACTION, mask.shape)
+    ).astype(bool)
 
 
 def _find_room_corners(gray: np.ndarray, mask: np.ndarray) -> list[_Side]:
