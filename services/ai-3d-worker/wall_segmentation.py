@@ -22,18 +22,16 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
-# SegFormer-B4 is published for ADE20K at 512 px only; the 640 px checkpoint
-# is the larger B5 (nvidia/segformer-b5-finetuned-ade-640-640).
+# OneFormer Swin-L on ADE20K. The processor resizes the photo itself: shortest
+# edge 640, longest edge 2560. Override with WALL_SEG_MODEL; SegFormer ids no
+# longer load.
 MODEL_NAME = os.environ.get(
-    "WALL_SEG_MODEL", "nvidia/segformer-b4-finetuned-ade-512-512"
+    "WALL_SEG_MODEL", "shi-labs/oneformer_ade20k_swin_large"
 )
 # "wall" is class 0 of ADE20K; used when the model does not name its classes.
 ADE20K_WALL_CLASS = 0
-# The default model was trained on 512 px images. The photo's short side is
-# resized to that with its proportions kept, not squashed to a square.
-MODEL_SHORT_SIDE_PX = 512
-MODEL_LONG_SIDE_LIMIT_PX = 1024
-MODEL_SIZE_STEP_PX = 32
+# JPEGs are decoded no larger than the processor's longest edge.
+PHOTO_LONG_SIDE_LIMIT_PX = 2560
 
 # Long side of the returned maps. All the geometry runs at this size, and the
 # `_FRACTION` lengths below are fractions of this long side.
@@ -212,7 +210,7 @@ def load_photo(photo_path: Path) -> np.ndarray:
     try:
         with Image.open(photo_path) as image:
             # Lets JPEGs decode at a reduced size that is still big enough.
-            image.draft("RGB", (MODEL_LONG_SIDE_LIMIT_PX, MODEL_LONG_SIDE_LIMIT_PX))
+            image.draft("RGB", (PHOTO_LONG_SIDE_LIMIT_PX, PHOTO_LONG_SIDE_LIMIT_PX))
             rgb = np.asarray(ImageOps.exif_transpose(image).convert("RGB"))
     except (OSError, ValueError, Image.DecompressionBombError) as exc:
         raise WallSegmentationError("The photo could not be read.") from exc
@@ -224,22 +222,22 @@ def load_photo(photo_path: Path) -> np.ndarray:
 def predict_wall_mask(rgb: np.ndarray, size: tuple[int, int]) -> np.ndarray:
     """The pixels the model calls wall, as a (height, width) = `size` mask."""
     import torch
-    import torch.nn.functional as F
 
     with _model_lock:
         processor, model = _load_model()
-        inputs = processor(
-            images=_model_input(rgb), do_resize=False, return_tensors="pt"
-        )
-        pixel_values = inputs["pixel_values"].to(model.device)
-        on_gpu = model.device.type == "cuda"
-        with torch.inference_mode(), torch.autocast(model.device.type, enabled=on_gpu):
-            logits = model(pixel_values=pixel_values).logits
-        logits = F.interpolate(
-            logits.float(), size=tuple(size), mode="bilinear", align_corners=False
-        )
-        wall_class = (model.config.label2id or {}).get("wall", ADE20K_WALL_CLASS)
-        return (logits.argmax(dim=1)[0] == wall_class).cpu().numpy()
+        # The processor resizes to shortest edge 640, longest edge 2560.
+        inputs = processor(images=rgb, task_inputs=["semantic"], return_tensors="pt")
+        inputs = {
+            key: value.to(model.device) if hasattr(value, "to") else value
+            for key, value in inputs.items()
+        }
+        inputs["pixel_values"] = inputs["pixel_values"].to(dtype=model.dtype)
+        with torch.inference_mode():
+            outputs = model(**inputs)
+        pred = processor.post_process_semantic_segmentation(
+            outputs, target_sizes=[tuple(size)]
+        )[0]
+        return (pred == _wall_class(model)).cpu().numpy()
 
 
 def _load_model():
@@ -247,29 +245,27 @@ def _load_model():
     if _model is None:
         import torch
         from transformers import (
-            AutoImageProcessor,
-            AutoModelForSemanticSegmentation,
+            OneFormerForUniversalSegmentation,
+            OneFormerProcessor,
         )
 
         device = "cuda" if torch.cuda.is_available() else "cpu"
-        processor = AutoImageProcessor.from_pretrained(MODEL_NAME)
-        model = AutoModelForSemanticSegmentation.from_pretrained(MODEL_NAME)
-        _processor, _model = processor, model.to(device).eval()
+        dtype = torch.float16 if device == "cuda" else torch.float32
+        processor = OneFormerProcessor.from_pretrained(MODEL_NAME)
+        model = OneFormerForUniversalSegmentation.from_pretrained(MODEL_NAME)
+        _processor, _model = processor, model.to(device=device, dtype=dtype).eval()
     return _processor, _model
 
 
-def _model_input(rgb: np.ndarray) -> np.ndarray:
-    height, width = rgb.shape[:2]
-    scale = min(
-        MODEL_SHORT_SIDE_PX / min(height, width),
-        MODEL_LONG_SIDE_LIMIT_PX / max(height, width),
-    )
-    size = tuple(
-        max(1, round(side * scale / MODEL_SIZE_STEP_PX)) * MODEL_SIZE_STEP_PX
-        for side in (width, height)
-    )
-    interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR
-    return cv2.resize(rgb, size, interpolation=interpolation)
+def _wall_class(model) -> int:
+    """ADE20K wall id from the checkpoint, with class 0 as the last resort."""
+    label2id = model.config.label2id or {}
+    if "wall" in label2id:
+        return int(label2id["wall"])
+    for class_id, name in (model.config.id2label or {}).items():
+        if name == "wall":
+            return int(class_id)
+    return ADE20K_WALL_CLASS
 
 
 def _output_size(shape: tuple[int, ...]) -> tuple[int, int] | None:
