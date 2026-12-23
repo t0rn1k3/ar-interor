@@ -103,30 +103,53 @@ def reconstruct_points(frames: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray
     """
     if not torch.cuda.is_available():
         raise RuntimeError("Room measurement needs a CUDA GPU.")
+    from gpu import gpu_lock
+    from wall_segmentation import offload_wall_model, restore_wall_model
+
     views = _build_views(frames)
-    with _model_lock:
-        model = _load_model()
-        try:
-            predictions = model.infer(
-                views,
-                memory_efficient_inference=True,
-                use_amp=True,
-                amp_dtype="bf16",
-                apply_mask=True,
-                mask_edges=True,
-            )
-            points = [
-                p["pts3d"][0][p["mask"][0, ..., 0].bool()].float().cpu().numpy()
-                for p in predictions
-            ]
-            # Camera-to-world rotations; OpenCV cameras have +y pointing down.
-            camera_ups = [
-                -p["camera_poses"][0, :3, 1].float().cpu().numpy() for p in predictions
-            ]
-        finally:
-            torch.cuda.empty_cache()
+    with gpu_lock:
+        # Peak measurement plus a resident OneFormer does not fit in 16 GB.
+        offload_wall_model()
+        with _model_lock:
+            model = _load_model()
+            try:
+                predictions = model.infer(
+                    views,
+                    memory_efficient_inference=True,
+                    use_amp=True,
+                    amp_dtype="bf16",
+                    apply_mask=True,
+                    mask_edges=True,
+                )
+                points = [
+                    p["pts3d"][0][p["mask"][0, ..., 0].bool()].float().cpu().numpy()
+                    for p in predictions
+                ]
+                # Camera-to-world rotations; OpenCV cameras have +y pointing down.
+                camera_ups = [
+                    -p["camera_poses"][0, :3, 1].float().cpu().numpy()
+                    for p in predictions
+                ]
+            finally:
+                torch.cuda.empty_cache()
+        # Idle coexistence is fine; restore only if the weights fit.
+        restore_wall_model()
     up_hint = np.mean(camera_ups, axis=0)
     return np.concatenate(points), up_hint / np.linalg.norm(up_hint)
+
+
+def mapanything_on_gpu() -> bool:
+    """True when MapAnything is loaded and sitting on the CUDA GPU."""
+    from gpu import model_device_type
+
+    with _model_lock:
+        return _model is not None and model_device_type(_model) == "cuda"
+
+
+def offload_mapanything() -> None:
+    """Move MapAnything to CPU so OneFormer can infer. Weights stay in RAM."""
+    with _model_lock:
+        _move_mapanything("cpu")
 
 
 def _sharpness(bgr: np.ndarray) -> float:
@@ -180,6 +203,20 @@ def _build_views(frames: list[np.ndarray]) -> list[dict]:
     return views
 
 
+def _move_mapanything(device: str) -> None:
+    """Move a loaded MapAnything; no-op if it is not loaded or already there."""
+    global _model
+    if _model is None:
+        return
+    from gpu import empty_cuda_cache, model_device_type
+
+    if model_device_type(_model) == device:
+        return
+    _model.to(device)
+    if device == "cpu":
+        empty_cuda_cache()
+
+
 def _load_model():
     global _model
     if _model is None:
@@ -192,4 +229,6 @@ def _load_model():
         budget = free_bytes - VRAM_HEADROOM_MIB * 2**20
         torch.cuda.set_per_process_memory_fraction(budget / total_bytes)
         _model = MapAnything.from_pretrained(CHECKPOINT).to("cuda").eval()
+    else:
+        _move_mapanything("cuda")
     return _model

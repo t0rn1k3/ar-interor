@@ -159,6 +159,9 @@ class _Wall:
 _model = None
 _processor = None
 _model_lock = threading.Lock()
+# OneFormer Swin-L in FP16 is about 0.42 GiB. Keep a full gibibyte free
+# before putting it back beside an idle MapAnything.
+WALL_MODEL_RESTORE_BYTES = 1 * 2**30
 
 
 def segment_wall_photo(photo_path: Path) -> WallSegmentation:
@@ -226,21 +229,100 @@ def predict_wall_mask(rgb: np.ndarray, size: tuple[int, int]) -> np.ndarray:
     """The pixels the model calls wall, as a (height, width) = `size` mask."""
     import torch
 
+    from gpu import gpu_lock
+
+    with gpu_lock:
+        _make_room_for_wall_model()
+        with _model_lock:
+            processor, model = _load_model()
+            # The processor resizes to shortest edge 640, longest edge 2560.
+            inputs = processor(
+                images=rgb, task_inputs=["semantic"], return_tensors="pt"
+            )
+            inputs = {
+                key: value.to(model.device) if hasattr(value, "to") else value
+                for key, value in inputs.items()
+            }
+            inputs["pixel_values"] = inputs["pixel_values"].to(dtype=model.dtype)
+            with torch.inference_mode():
+                outputs = model(**inputs)
+            pred = processor.post_process_semantic_segmentation(
+                outputs, target_sizes=[tuple(size)]
+            )[0]
+            return (pred == _wall_class(model)).cpu().numpy()
+
+
+def offload_wall_model() -> None:
+    """Move OneFormer to CPU so MapAnything can take the GPU.
+
+    Weights stay in RAM. The next wall request puts them back; nothing is
+    downloaded again.
+    """
     with _model_lock:
-        processor, model = _load_model()
-        # The processor resizes to shortest edge 640, longest edge 2560.
-        inputs = processor(images=rgb, task_inputs=["semantic"], return_tensors="pt")
-        inputs = {
-            key: value.to(model.device) if hasattr(value, "to") else value
-            for key, value in inputs.items()
-        }
-        inputs["pixel_values"] = inputs["pixel_values"].to(dtype=model.dtype)
-        with torch.inference_mode():
-            outputs = model(**inputs)
-        pred = processor.post_process_semantic_segmentation(
-            outputs, target_sizes=[tuple(size)]
-        )[0]
-        return (pred == _wall_class(model)).cpu().numpy()
+        _move_wall_model("cpu")
+
+
+def restore_wall_model() -> bool:
+    """Move OneFormer back to the GPU if it is loaded and free VRAM allows.
+
+    Returns True when the model is on the GPU afterwards, or when there is
+    no CUDA GPU to restore onto. Leaves the model on CPU when VRAM is short.
+    """
+    from gpu import cuda_available, free_vram_bytes, model_device_type
+
+    with _model_lock:
+        if _model is None:
+            return True
+        if not cuda_available():
+            return True
+        if model_device_type(_model) == "cuda":
+            return True
+        if free_vram_bytes() < WALL_MODEL_RESTORE_BYTES:
+            return False
+        try:
+            _move_wall_model("cuda")
+        except RuntimeError:
+            _move_wall_model("cpu")
+            return False
+        return True
+
+
+def _make_room_for_wall_model() -> None:
+    """Clear MapAnything off the GPU when OneFormer needs to infer.
+
+    Idle MapAnything may sit beside idle OneFormer. Inference peaks of the
+    two together do not fit in this laptop's 16 GB.
+    """
+    from gpu import cuda_available
+
+    if not cuda_available():
+        restore_wall_model()
+        return
+    # Imported here so geometry tests never pull MapAnything in.
+    from room_reconstruction import mapanything_on_gpu, offload_mapanything
+
+    if mapanything_on_gpu():
+        offload_mapanything()
+    if not restore_wall_model():
+        offload_mapanything()
+        if not restore_wall_model():
+            raise RuntimeError(
+                "The wall model could not be moved back onto the GPU."
+            )
+
+
+def _move_wall_model(device: str) -> None:
+    """Move a loaded OneFormer; no-op if it is not loaded or already there."""
+    global _model
+    if _model is None:
+        return
+    from gpu import empty_cuda_cache, model_device_type
+
+    if model_device_type(_model) == device:
+        return
+    _model.to(device)
+    if device == "cpu":
+        empty_cuda_cache()
 
 
 def _load_model():
@@ -257,7 +339,15 @@ def _load_model():
         processor = OneFormerProcessor.from_pretrained(MODEL_NAME)
         model = OneFormerForUniversalSegmentation.from_pretrained(MODEL_NAME)
         _processor, _model = processor, model.to(device=device, dtype=dtype).eval()
+    else:
+        _move_wall_model("cuda" if _cuda_for_wall() else "cpu")
     return _processor, _model
+
+
+def _cuda_for_wall() -> bool:
+    import torch
+
+    return bool(torch.cuda.is_available())
 
 
 def _wall_class(model) -> int:

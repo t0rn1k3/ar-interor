@@ -124,8 +124,9 @@ _jobs: dict[str, _Job] = {}
 _jobs_lock = threading.Lock()
 # One GPU, so measurements run one at a time; later uploads wait in the queue.
 _measure_queue = ThreadPoolExecutor(max_workers=1, thread_name_prefix="measure")
-# Photos get their own queue so one is not stuck behind a room video that takes
-# minutes. The wall model is small enough to share the GPU with a measurement.
+# Photos get their own queue so decoding is not stuck behind a room video.
+# GPU inference still takes turns with measurement: `gpu.gpu_lock` is held
+# for OneFormer and for MapAnything, and the idle model is moved to CPU.
 _segment_queue = ThreadPoolExecutor(max_workers=1, thread_name_prefix="segment")
 
 
