@@ -6,9 +6,10 @@ import { aiWorkerUrl as workerUrl, isAiWorkerConfigured } from './aiWorkerUrl';
 
 export const isWallSegmentationConfigured = isAiWorkerConfigured;
 
-// Finding walls takes a few seconds. Without a limit, a phone that cannot reach
-// the laptop waits for as long as the operating system lets a connection hang.
-const REQUEST_TIMEOUT_MS = 30 * 1000;
+// Finding walls takes a few seconds, but a freeze during room measurement can
+// wait about 25–30 s first. Without a limit, a phone that cannot reach the
+// laptop waits for as long as the operating system lets a connection hang.
+const REQUEST_TIMEOUT_MS = 90 * 1000;
 
 const UNREADABLE_ANSWER = 'The wall-finding service sent an answer the app could not read.';
 

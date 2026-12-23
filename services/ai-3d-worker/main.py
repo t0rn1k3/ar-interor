@@ -3,7 +3,9 @@ import os
 import tempfile
 import threading
 import time
+from collections.abc import AsyncIterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -15,7 +17,11 @@ from pydantic import BaseModel, HttpUrl
 
 from room_geometry import RoomGeometryError
 from room_reconstruction import RoomReconstructionError, measure_room_video
-from wall_segmentation import WallSegmentationError, segment_wall_photo
+from wall_segmentation import (
+    WallSegmentationError,
+    segment_wall_photo,
+    warmup_wall_model,
+)
 
 # Where finished models are published. Override per environment.
 OUTPUT_BASE_URL = os.environ.get(
@@ -36,7 +42,19 @@ HTTP_422_UNPROCESSABLE = 422
 
 logger = logging.getLogger("ai-3d-worker")
 
-app = FastAPI(title="AI 3D Worker")
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # Load before the server accepts requests, so the first phone photo does
+    # not wait for the checkpoint. OneFormer and MapAnything still take turns
+    # on the GPU once requests start.
+    logger.info("Loading OneFormer for wall segmentation")
+    warmup_wall_model()
+    logger.info("OneFormer is ready")
+    yield
+
+
+app = FastAPI(title="AI 3D Worker", lifespan=_lifespan)
 
 
 class Generate3DRequest(BaseModel):

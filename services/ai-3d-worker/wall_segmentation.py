@@ -225,6 +225,16 @@ def load_photo(photo_path: Path) -> np.ndarray:
     return rgb
 
 
+def warmup_wall_model() -> None:
+    """Load OneFormer and run one semantic pass before the first phone request.
+
+    The checkpoint is already on disk after setup. Doing this at worker
+    startup keeps the first `/segment-wall` inside the phone timeout.
+    """
+    rgb = np.zeros((640, 640, 3), dtype=np.uint8)
+    predict_wall_mask(rgb, (OUTPUT_LONG_SIDE_PX, OUTPUT_LONG_SIDE_PX))
+
+
 def predict_wall_mask(rgb: np.ndarray, size: tuple[int, int]) -> np.ndarray:
     """The pixels the model calls wall, as a (height, width) = `size` mask."""
     import torch
