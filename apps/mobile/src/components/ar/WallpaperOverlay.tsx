@@ -6,8 +6,9 @@ import {
   DataTexture,
   LinearFilter,
   Matrix3,
+  NearestFilter,
   NoColorSpace,
-  RedFormat,
+  RGBAFormat,
   ShaderMaterial,
   UnsignedByteType,
   Vector2,
@@ -196,11 +197,31 @@ const rgb = (hex: string): Vector3 => {
   return new Vector3(((value >> 16) & 255) / 255, ((value >> 8) & 255) / 255, (value & 255) / 255);
 };
 
-/** One-channel map from the wall finder, sampled with linear filtering. */
-export const createWallMapTexture = (data: Uint8Array, width: number, height: number): DataTexture => {
-  const texture = new DataTexture(data, width, height, RedFormat, UnsignedByteType);
-  texture.magFilter = LinearFilter;
-  texture.minFilter = LinearFilter;
+/** Expand a one-channel wall-finder map into RGBA so Expo GL can upload it. */
+export const packWallMapRgba = (data: Uint8Array): Uint8Array => {
+  const packed = new Uint8Array(data.length * 4);
+  for (let index = 0; index < data.length; index += 1) {
+    const value = data[index] ?? 0;
+    const offset = index * 4;
+    packed[offset] = value;
+    packed[offset + 1] = value;
+    packed[offset + 2] = value;
+    packed[offset + 3] = 255;
+  }
+  return packed;
+};
+
+/** RGBA map from the wall finder. Labels use nearest filtering so wall ids stay discrete. */
+export const createWallMapTexture = (
+  rgba: Uint8Array,
+  width: number,
+  height: number,
+  nearest = false,
+): DataTexture => {
+  const texture = new DataTexture(rgba, width, height, RGBAFormat, UnsignedByteType);
+  const filter = nearest ? NearestFilter : LinearFilter;
+  texture.magFilter = filter;
+  texture.minFilter = filter;
   texture.wrapS = ClampToEdgeWrapping;
   texture.wrapT = ClampToEdgeWrapping;
   texture.colorSpace = NoColorSpace;
@@ -209,7 +230,7 @@ export const createWallMapTexture = (data: Uint8Array, width: number, height: nu
   return texture;
 };
 
-const emptyMapTexture = (): DataTexture => createWallMapTexture(new Uint8Array([0]), 1, 1);
+const emptyMapTexture = (): DataTexture => createWallMapTexture(packWallMapRgba(new Uint8Array([0])), 1, 1);
 
 const setWallMatrix = (matrix: Matrix3, quad: Quad | undefined): void => {
   const toWall = quad === undefined ? null : viewToWall(quad);

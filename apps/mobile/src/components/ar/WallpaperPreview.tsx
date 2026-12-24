@@ -29,7 +29,7 @@ import type { WallpaperPattern } from '../../data/surfaceProducts';
 import { useI18n } from '../../i18n/I18nProvider';
 import { segmentWall, type WallMaps } from '../../services/wallSegmentation';
 import { theme } from '../../theme/theme';
-import WallpaperOverlay, { createWallMapTexture } from './WallpaperOverlay';
+import WallpaperOverlay, { createWallMapTexture, packWallMapRgba } from './WallpaperOverlay';
 
 const HANDLE_SIZE = 44;
 const CONTROLS_HEIGHT = 52;
@@ -285,8 +285,13 @@ const WallpaperPreview = ({
       return null;
     }
     return {
-      labels: createWallMapTexture(labelsForCover(maps, coverMode, selectedId), maps.width, maps.height),
-      shading: createWallMapTexture(maps.shading, maps.width, maps.height),
+      labels: createWallMapTexture(
+        packWallMapRgba(labelsForCover(maps, coverMode, selectedId)),
+        maps.width,
+        maps.height,
+        true,
+      ),
+      shading: createWallMapTexture(packWallMapRgba(maps.shading), maps.width, maps.height),
     };
   }, [maps, coverMode, selectedId]);
 
