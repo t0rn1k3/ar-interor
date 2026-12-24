@@ -39,8 +39,9 @@ void main() {
 
 // Every pixel is mapped back onto the wall through the inverse perspective
 // transform, so the print shrinks into the distance like real wallpaper.
-// With label and shading maps the print covers only wall pixels, and the
-// photo's own light and shadow are multiplied back in.
+// With label, coverage and shading maps the print covers only wall pixels,
+// the coverage ramp anti-aliases the rim, and the photo's own light and
+// shadow are multiplied back in.
 const fragmentShader = /* glsl */ `
 uniform mat3 uToWall;
 uniform mat3 uToWalls[4];
@@ -48,7 +49,9 @@ uniform vec2 uWallMs[4];
 uniform float uWallCount;
 uniform float uMasked;
 uniform sampler2D uLabels;
+uniform sampler2D uCoverage;
 uniform sampler2D uShading;
+uniform vec2 uMapSize;
 uniform vec2 uCoverOrigin;
 uniform vec2 uCoverSize;
 uniform vec2 uView;
@@ -142,15 +145,65 @@ float outlineAt(vec2 p) {
   return uOutline * lineMask(border, 1.25);
 }
 
+float labelAt(vec2 uv) {
+  return floor(texture2D(uLabels, uv).r * 255.0 + 0.5);
+}
+
+// Labels stay nearest, so a rim pixel whose coverage is still above zero can
+// sit just outside the labelled wall. Borrow a neighbour's id so that ramp
+// can anti-alias instead of cutting off on the last labelled texel.
+float wallIdNear(vec2 uv) {
+  float wall = labelAt(uv);
+  if (wall >= 0.5 && wall <= uWallCount) {
+    return wall;
+  }
+  vec2 texel = 1.0 / max(uMapSize, vec2(1.0));
+  float neighbour = labelAt(uv + vec2(texel.x, 0.0));
+  if (neighbour >= 0.5 && neighbour <= uWallCount) {
+    return neighbour;
+  }
+  neighbour = labelAt(uv - vec2(texel.x, 0.0));
+  if (neighbour >= 0.5 && neighbour <= uWallCount) {
+    return neighbour;
+  }
+  neighbour = labelAt(uv + vec2(0.0, texel.y));
+  if (neighbour >= 0.5 && neighbour <= uWallCount) {
+    return neighbour;
+  }
+  neighbour = labelAt(uv - vec2(0.0, texel.y));
+  if (neighbour >= 0.5 && neighbour <= uWallCount) {
+    return neighbour;
+  }
+  neighbour = labelAt(uv + texel);
+  if (neighbour >= 0.5 && neighbour <= uWallCount) {
+    return neighbour;
+  }
+  neighbour = labelAt(uv - texel);
+  if (neighbour >= 0.5 && neighbour <= uWallCount) {
+    return neighbour;
+  }
+  neighbour = labelAt(uv + vec2(texel.x, -texel.y));
+  if (neighbour >= 0.5 && neighbour <= uWallCount) {
+    return neighbour;
+  }
+  neighbour = labelAt(uv + vec2(-texel.x, texel.y));
+  if (neighbour >= 0.5 && neighbour <= uWallCount) {
+    return neighbour;
+  }
+  return 0.0;
+}
+
 void main() {
   vec2 p = vec2(vUv.x * uView.x, (1.0 - vUv.y) * uView.y);
 
   if (uMasked > 0.5) {
     // DataTextures keep the map's top row first, matching photo UV with y down.
     vec2 mapUv = (p - uCoverOrigin) / uCoverSize;
-    float wall = floor(texture2D(uLabels, mapUv).r * 255.0 + 0.5);
+    float wall = wallIdNear(mapUv);
+    // Linear sampling of the coverage map: 1 inside the wall, a short ramp on the rim.
+    float cover = texture2D(uCoverage, mapUv).r;
     float outline = outlineAt(p);
-    if (wall < 0.5 || wall > uWallCount) {
+    if (cover < 0.002 || wall < 0.5 || wall > uWallCount) {
       if (outline < 0.01) {
         discard;
       }
@@ -167,7 +220,8 @@ void main() {
     // 128 in the map means "leave the colour as it is".
     color *= texture2D(uShading, mapUv).r * 2.0;
     color = mix(color, vec3(1.0), outline);
-    gl_FragColor = vec4(color, 1.0);
+    float alpha = max(cover, outline);
+    gl_FragColor = vec4(color * alpha, alpha);
     return;
   }
 
@@ -211,7 +265,7 @@ export const packWallMapRgba = (data: Uint8Array): Uint8Array => {
   return packed;
 };
 
-/** RGBA map from the wall finder. Labels use nearest filtering so wall ids stay discrete. */
+/** RGBA map from the wall finder. Labels use nearest filtering so wall ids stay discrete; coverage and shading use linear. */
 export const createWallMapTexture = (
   rgba: Uint8Array,
   width: number,
@@ -251,10 +305,12 @@ type WallpaperOverlayProps = {
   pattern: WallpaperPattern;
   showOutline: boolean;
   /**
-   * Wall-finder maps. When both are set together with `outlines`, wallpaper
-   * covers only wall pixels and is multiplied by the photo's shading.
+   * Wall-finder maps. When labels, coverage and shading are set together with
+   * `outlines`, wallpaper covers only wall pixels, uses coverage as alpha, and
+   * is multiplied by the photo's shading.
    */
   labels?: DataTexture | null;
+  coverage?: DataTexture | null;
   shading?: DataTexture | null;
   /** View-space outline of each wall, wall 1 first. At most four are used. */
   outlines?: readonly Quad[];
@@ -268,12 +324,16 @@ const WallpaperMesh = ({
   pattern,
   showOutline,
   labels = null,
+  coverage = null,
   shading = null,
   outlines = NO_OUTLINES,
 }: WallpaperOverlayProps) => {
   const invalidate = useThree((state) => state.invalidate);
   const materialRef = useRef<ShaderMaterial>(null);
-  const placeholders = useMemo(() => ({ labels: emptyMapTexture(), shading: emptyMapTexture() }), []);
+  const placeholders = useMemo(
+    () => ({ labels: emptyMapTexture(), coverage: emptyMapTexture(), shading: emptyMapTexture() }),
+    [],
+  );
   const parameters = useMemo(
     () => ({
       vertexShader,
@@ -289,7 +349,9 @@ const WallpaperMesh = ({
         uWallCount: { value: 0 },
         uMasked: { value: 0 },
         uLabels: { value: placeholders.labels },
+        uCoverage: { value: placeholders.coverage },
         uShading: { value: placeholders.shading },
+        uMapSize: { value: new Vector2(1, 1) },
         uCoverOrigin: { value: new Vector2() },
         uCoverSize: { value: new Vector2(1, 1) },
         uView: { value: new Vector2(1, 1) },
@@ -311,6 +373,7 @@ const WallpaperMesh = ({
   useEffect(
     () => () => {
       placeholders.labels.dispose();
+      placeholders.coverage.dispose();
       placeholders.shading.dispose();
     },
     [placeholders],
@@ -327,7 +390,7 @@ const WallpaperMesh = ({
       }
       const { uniforms } = material;
       const wallCount = Math.min(outlines.length, MAX_WALLS);
-      const masked = labels !== null && shading !== null && wallCount > 0;
+      const masked = labels !== null && coverage !== null && shading !== null && wallCount > 0;
       const toWall = viewToWall(quad);
       material.visible = masked || toWall !== null;
       if (toWall !== null) {
@@ -346,6 +409,7 @@ const WallpaperMesh = ({
       uniforms.uMasked.value = masked ? 1 : 0;
       uniforms.uWallCount.value = masked ? wallCount : 0;
       uniforms.uLabels.value = labels ?? placeholders.labels;
+      uniforms.uCoverage.value = coverage ?? placeholders.coverage;
       uniforms.uShading.value = shading ?? placeholders.shading;
 
       const matrices = uniforms.uToWalls.value as Matrix3[];
@@ -364,6 +428,7 @@ const WallpaperMesh = ({
 
       if (masked && labels !== null) {
         const cover = coverMapping({ width: labels.image.width, height: labels.image.height }, view);
+        (uniforms.uMapSize.value as Vector2).set(labels.image.width, labels.image.height);
         (uniforms.uCoverOrigin.value as Vector2).set(cover.origin.x, cover.origin.y);
         (uniforms.uCoverSize.value as Vector2).set(cover.size.width, cover.size.height);
       }
@@ -381,6 +446,7 @@ const WallpaperMesh = ({
     pattern,
     showOutline,
     labels,
+    coverage,
     shading,
     outlines,
     placeholders,

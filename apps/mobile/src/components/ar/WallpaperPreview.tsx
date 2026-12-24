@@ -139,6 +139,47 @@ const labelsForCover = (maps: WallMaps, coverMode: CoverMode, selectedId: number
   return filtered;
 };
 
+/** Keep coverage on the selected wall and on the 1 px ramp just outside it. */
+const coverageForCover = (maps: WallMaps, coverMode: CoverMode, selectedId: number | null): Uint8Array => {
+  if (coverMode !== 'this' || selectedId === null) {
+    return maps.coverage;
+  }
+  const { width, height, labels, coverage } = maps;
+  const filtered = new Uint8Array(coverage.length);
+  const labelAt = (x: number, y: number): number => labels[y * width + x] ?? 0;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const index = y * width + x;
+      const label = labels[index] ?? 0;
+      if (label === selectedId) {
+        filtered[index] = coverage[index] ?? 0;
+        continue;
+      }
+      if (label !== 0) {
+        continue;
+      }
+      let touchesSelected = false;
+      for (let dy = -1; dy <= 1 && !touchesSelected; dy += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) {
+            continue;
+          }
+          if (labelAt(nx, ny) === selectedId) {
+            touchesSelected = true;
+            break;
+          }
+        }
+      }
+      if (touchesSelected) {
+        filtered[index] = coverage[index] ?? 0;
+      }
+    }
+  }
+  return filtered;
+};
+
 const outlinesForOverlay = (walls: readonly EditableWall[], cover: CoverMapping): Quad[] => {
   const maxId = walls.reduce((highest, wall) => Math.max(highest, wall.id), 0);
   const outlines: Quad[] = [];
@@ -319,6 +360,11 @@ const WallpaperPreview = ({
         true,
       ),
       shading: createWallMapTexture(packWallMapRgba(maps.shading), maps.width, maps.height),
+      coverage: createWallMapTexture(
+        packWallMapRgba(coverageForCover(maps, coverMode, selectedId)),
+        maps.width,
+        maps.height,
+      ),
     };
   }, [maps, coverMode, selectedId]);
 
@@ -326,6 +372,7 @@ const WallpaperPreview = ({
     () => () => {
       textures?.labels.dispose();
       textures?.shading.dispose();
+      textures?.coverage.dispose();
     },
     [textures],
   );
@@ -450,7 +497,7 @@ const WallpaperPreview = ({
     }
     setFreezing(true);
     try {
-      const photo = await camera.takePictureAsync({ quality: 0.7, shutterSound: false });
+      const photo = await camera.takePictureAsync({ quality: 0.92, shutterSound: false });
       setFrozenUri(photo.uri);
       void detectWalls(photo.uri);
     } catch (error) {
@@ -571,6 +618,7 @@ const WallpaperPreview = ({
           pattern={pattern}
           showOutline={outlineEditing && (!masked || selectedQuad !== null)}
           labels={masked ? textures?.labels ?? null : null}
+          coverage={masked ? textures?.coverage ?? null : null}
           shading={masked ? textures?.shading ?? null : null}
           outlines={masked ? overlayOutlines : undefined}
         />
