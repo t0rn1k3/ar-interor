@@ -13,10 +13,14 @@ import cv2
 import numpy as np
 
 from wall_segmentation import (
+    ADE20K_WALL_CLASS,
     MAX_WALLS,
     OUTPUT_LONG_SIDE_PX,
     SHADING_UNCHANGED,
     WallSegmentationError,
+    _clean_mask,
+    _shrink_mask,
+    refine_wall_mask,
     segment_walls,
 )
 
@@ -262,15 +266,15 @@ class WallSegmentationTest(unittest.TestCase):
         self.assertEqual(shading[180, 10], SHADING_UNCHANGED)
 
     def test_large_photo_is_shrunk(self):
-        shape = (720, 960)
-        corners = [(120, 100), (840, 180), (840, 540), (120, 640)]
+        shape = (1440, 1920)
+        corners = [(240, 200), (1680, 360), (1680, 1080), (240, 1280)]
         wall = quad(corners, shape)
         result = segment_walls(photo((wall, WALL), shape=shape), wall)
-        self.assertEqual((result.width, result.height), (OUTPUT_LONG_SIDE_PX, 384))
+        self.assertEqual((result.width, result.height), (OUTPUT_LONG_SIDE_PX, 768))
         self.assertEqual(len(result.labels), result.width * result.height)
         self.assertEqual(len(result.shading), result.width * result.height)
         # Corners are fractions of the photo, so they do not depend on its size.
-        scale = OUTPUT_LONG_SIDE_PX / 960
+        scale = OUTPUT_LONG_SIDE_PX / 1920
         self.assert_outline(
             result.walls[0],
             np.array(corners) * scale,
@@ -305,6 +309,97 @@ class WallSegmentationTest(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             segment_walls(photo(), np.zeros((HEIGHT, WIDTH + 1), dtype=bool))
         self.assertNotIsInstance(caught.exception, WallSegmentationError)
+
+
+# ADE20K ids used by the refine tests. Geometry tests never load the model.
+FLOOR_CLASS = 3
+RADIATOR_CLASS = 146
+UNLABELLED = 1
+BEIGE = (214, 196, 164)
+BEIGE_SHADOW = (142, 128, 106)
+WOOD = (112, 72, 38)
+WOOD_GRAIN = (78, 48, 24)
+
+
+def colour_photo(shape=SHAPE):
+    return np.zeros((*shape, 3), dtype=np.uint8)
+
+
+class WallMaskRefineTest(unittest.TestCase):
+    def test_painted_wall_beside_wood_is_covered_up_to_the_strip(self):
+        # The hard wall class stops short of the wooden panelling, leaving a
+        # beige strip. ADE20K has no panelling class, so the strip is unlabelled.
+        wall = rectangle(40, 30, 400, 330)
+        missed = rectangle(392, 30, 400, 330)
+        wood = rectangle(400, 30, 428, 330)
+        rgb = colour_photo()
+        rgb[wall] = BEIGE
+        rgb[wood] = WOOD
+        rgb[rectangle(400, 30, 428, 330) & (np.arange(WIDTH) % 4 == 0)[None, :]] = (
+            WOOD_GRAIN
+        )
+        classes = np.full(SHAPE, UNLABELLED, dtype=np.int32)
+        classes[wall & ~missed] = ADE20K_WALL_CLASS
+        refined = refine_wall_mask(rgb, classes)
+        self.assertTrue(refined[wall & ~missed].all())
+        self.assertTrue(refined[missed].mean() > 0.95)
+        self.assertFalse(refined[wood].any())
+        # The last painted column is covered; the wood starts on the next one.
+        self.assertTrue(refined[180, 399])
+        self.assertFalse(refined[180, 400])
+
+        result = segment_walls(rgb, refined)
+        labels, _ = maps(result)
+        self.assertTrue((labels[wall] > 0).mean() > 0.98)
+        self.assertLess(labels[wood].mean(), 0.02)
+
+    def test_shadowed_wall_is_reclaimed(self):
+        wall = rectangle(40, 30, 440, 330)
+        shadow = rectangle(40, 250, 440, 330)
+        missed = rectangle(40, 250, 440, 330)
+        rgb = colour_photo()
+        rgb[wall] = BEIGE
+        rgb[shadow] = BEIGE_SHADOW
+        classes = np.full(SHAPE, UNLABELLED, dtype=np.int32)
+        classes[wall & ~missed] = ADE20K_WALL_CLASS
+        refined = refine_wall_mask(rgb, classes)
+        self.assertTrue(refined[shadow].mean() > 0.95)
+
+    def test_occluder_classes_stay_clear(self):
+        wall = rectangle(40, 30, 440, 330)
+        radiator = rectangle(80, 250, 200, 330)
+        floor = rectangle(0, 330, WIDTH, HEIGHT)
+        rgb = colour_photo()
+        rgb[wall] = BEIGE
+        rgb[radiator] = BEIGE
+        rgb[floor] = (90, 70, 50)
+        classes = np.full(SHAPE, UNLABELLED, dtype=np.int32)
+        classes[wall] = ADE20K_WALL_CLASS
+        classes[radiator] = RADIATOR_CLASS
+        classes[floor] = FLOOR_CLASS
+        refined = refine_wall_mask(rgb, classes)
+        self.assertFalse(refined[radiator].any())
+        self.assertFalse(refined[floor].any())
+        self.assertTrue(refined[wall & ~radiator].mean() > 0.98)
+
+    def test_thin_wall_rim_survives_shrink_and_clean(self):
+        # INTER_AREA then > 127, and morph open, used to eat a rim only a
+        # pixel or two wide once the map was shrunk.
+        shape = (1536, 2048)
+        wall = np.zeros(shape, dtype=bool)
+        wall[200:1300, 300:1700] = True
+        # A one-pixel lip on the right: after a 2x shrink it is half covered.
+        wall[200:1300, 1700] = True
+        shrunk = _shrink_mask(wall)
+        cleaned = _clean_mask(shrunk)
+        self.assertEqual(shrunk.shape, (768, 1024))
+        # The lip lands on the last wall column of the shrunk map.
+        self.assertTrue(cleaned[100:650, 849].any())
+        self.assertGreater(cleaned.mean(), 0.98 * shrunk.mean())
+
+    def test_refine_mask_must_match_the_photo(self):
+        with self.assertRaises(ValueError):
+            refine_wall_mask(colour_photo(), np.zeros((HEIGHT, WIDTH + 1), dtype=np.int32))
 
 
 if __name__ == "__main__":

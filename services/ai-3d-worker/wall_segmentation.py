@@ -1,6 +1,8 @@
 """Wall pixels, wall outlines and shading from one photo of a room.
 
-A segmentation model marks the wall pixels. Everything after that is plain
+A segmentation model marks the wall pixels. The mask is then refined from
+the photo: occluders stay clear, missed wall-coloured pixels are reclaimed,
+and the rim snaps to wood and other edges. Everything after that is plain
 image geometry, no AI: the wall area is cut at the room's corners, a
 four-corner outline is fitted to each wall, and the light and shadow the photo
 shows on each wall is kept as a shading map.
@@ -30,21 +32,181 @@ MODEL_NAME = os.environ.get(
 )
 # "wall" is class 0 of ADE20K; used when the model does not name its classes.
 ADE20K_WALL_CLASS = 0
+# ADE20K has no trim or panelling class. These ids keep wallpaper off the
+# surfaces and objects that sit on or in front of a wall.
+ADE20K_OCCLUDER_CLASSES = frozenset(
+    {
+        3,  # floor
+        5,  # ceiling
+        7,  # bed
+        8,  # window
+        10,  # cabinet
+        12,  # person
+        14,  # door
+        15,  # table
+        17,  # plant
+        18,  # curtain
+        19,  # chair
+        22,  # painting, picture
+        23,  # sofa
+        24,  # shelf
+        27,  # mirror
+        28,  # rug
+        30,  # armchair
+        31,  # seat
+        33,  # desk
+        35,  # wardrobe
+        36,  # lamp
+        37,  # tub
+        39,  # cushion
+        41,  # box
+        44,  # chest of drawers
+        45,  # counter
+        47,  # sink
+        49,  # fireplace
+        50,  # refrigerator
+        53,  # stairs
+        57,  # pillow
+        58,  # screen door
+        59,  # stairway
+        62,  # bookcase
+        63,  # blind
+        64,  # coffee table
+        65,  # toilet
+        69,  # bench
+        70,  # countertop
+        71,  # stove
+        73,  # kitchen island
+        74,  # computer
+        75,  # swivel chair
+        81,  # towel
+        82,  # light
+        85,  # chandelier
+        89,  # tv
+        92,  # clothes
+        97,  # ottoman
+        99,  # buffet
+        100,  # poster
+        110,  # stool
+        117,  # cradle
+        118,  # oven
+        124,  # microwave
+        129,  # dishwasher
+        130,  # screen
+        131,  # blanket
+        133,  # hood
+        134,  # sconce
+        135,  # vase
+        139,  # fan
+        141,  # crt screen
+        143,  # monitor
+        144,  # bulletin board
+        145,  # shower
+        146,  # radiator
+        148,  # clock
+    }
+)
+OCCLUDER_NAMES = frozenset(
+    {
+        "floor",
+        "ceiling",
+        "window",
+        "door",
+        "curtain",
+        "blind",
+        "radiator",
+        "cabinet",
+        "painting",
+        "picture",
+        "chair",
+        "armchair",
+        "sofa",
+        "bed",
+        "table",
+        "desk",
+        "shelf",
+        "wardrobe",
+        "plant",
+        "person",
+        "mirror",
+        "rug",
+        "lamp",
+        "sconce",
+        "poster",
+        "screen",
+        "television",
+        "tv",
+        "fireplace",
+        "stairs",
+        "stairway",
+        "cushion",
+        "pillow",
+        "bookcase",
+        "chest of drawers",
+        "counter",
+        "countertop",
+        "seat",
+        "swivel chair",
+        "ottoman",
+        "stool",
+        "chandelier",
+        "light",
+        "clock",
+        "vase",
+        "box",
+        "towel",
+        "blanket",
+        "fan",
+        "hood",
+        "sink",
+        "refrigerator",
+        "stove",
+        "oven",
+        "microwave",
+        "dishwasher",
+        "tub",
+        "toilet",
+        "shower",
+        "bulletin board",
+        "crt screen",
+        "monitor",
+        "computer",
+        "coffee table",
+        "buffet",
+        "screen door",
+        "clothes",
+        "bench",
+        "kitchen island",
+        "cradle",
+    }
+)
 # JPEGs are decoded no larger than the processor's longest edge.
 PHOTO_LONG_SIDE_LIMIT_PX = 2560
 
 # Long side of the returned maps. All the geometry runs at this size, and the
 # `_FRACTION` lengths below are fractions of this long side.
-OUTPUT_LONG_SIDE_PX = 512
+OUTPUT_LONG_SIDE_PX = 1024
 MIN_PHOTO_SIDE_PX = 64
 
 MAX_WALLS = 4
 # Wall areas smaller than this share of the image are left uncovered.
 MIN_WALL_FRACTION = 0.03
-# Close still uses this radius to fill pinholes. Open is weaker so a wall
-# strip only a few pixels tall above a bed or curtains is kept.
+# Close still uses this radius to fill pinholes. Morph open is skipped so a
+# wall rim is not eaten; tiny specks are dropped by area instead.
 CLEAN_RADIUS_FRACTION = 0.004
-OPEN_RADIUS_PX = 1
+MIN_SPECK_AREA_PX = 8
+
+# Reclaim: Lab chroma distance that still counts as the same painted wall,
+# including shadow. Wood sits farther from that chroma.
+WALL_CHROMA_TOLERANCE = 14.0
+WOOD_HUE_MAX = 30
+WOOD_SATURATION_MIN = 40
+WOOD_GRAIN_RATIO = 1.25
+WOOD_GRAIN_STRENGTH = 8.0
+# Snap the reclaimed rim onto a photo edge this many pixels away.
+SNAP_RADIUS_PX = 3
+CANNY_LOW = 60
+CANNY_HIGH = 140
 
 # Room corners: long, near-vertical lines well inside the wall area.
 MAX_CORNER_TILT_TAN = tan(radians(20))
@@ -235,8 +397,8 @@ def warmup_wall_model() -> None:
     predict_wall_mask(rgb, (OUTPUT_LONG_SIDE_PX, OUTPUT_LONG_SIDE_PX))
 
 
-def predict_wall_mask(rgb: np.ndarray, size: tuple[int, int]) -> np.ndarray:
-    """The pixels the model calls wall, as a (height, width) = `size` mask."""
+def predict_semantic_classes(rgb: np.ndarray, size: tuple[int, int]) -> np.ndarray:
+    """OneFormer class ids at (height, width) = `size`."""
     import torch
 
     from gpu import gpu_lock
@@ -259,7 +421,66 @@ def predict_wall_mask(rgb: np.ndarray, size: tuple[int, int]) -> np.ndarray:
             pred = processor.post_process_semantic_segmentation(
                 outputs, target_sizes=[tuple(size)]
             )[0]
-            return (pred == _wall_class(model)).cpu().numpy()
+            return pred.cpu().numpy()
+
+
+def predict_wall_mask(rgb: np.ndarray, size: tuple[int, int]) -> np.ndarray:
+    """Wall pixels at (height, width) = `size`, refined from the photo.
+
+    The hard wall class is only the starting mask. Nearby pixels that still
+    look like that wall are reclaimed, occluders stay clear, and the rim
+    snaps to wood and other photo edges.
+    """
+    classes = predict_semantic_classes(rgb, size)
+    with _model_lock:
+        _, model = _load_model()
+        wall_class = _wall_class(model)
+        occluders = _occluder_classes(model)
+    return refine_wall_mask(
+        _resize_rgb(rgb, size),
+        classes,
+        wall_class=wall_class,
+        occluder_classes=occluders,
+    )
+
+
+def refine_wall_mask(
+    rgb: np.ndarray,
+    class_ids: np.ndarray,
+    wall_class: int = ADE20K_WALL_CLASS,
+    occluder_classes: frozenset[int] | set[int] | None = None,
+) -> np.ndarray:
+    """Turn OneFormer class ids into a wall mask that follows the photo.
+
+    Known occluders stay uncovered. Pixels the model missed are reclaimed
+    when they still look like the painted wall, including in shadow. Growth
+    stops at wood-like pixels and strong photo edges, then the rim snaps to
+    that edge so wallpaper ends on the wooden line. No model is involved.
+    """
+    rgb = np.asarray(rgb, dtype=np.uint8)
+    class_ids = np.asarray(class_ids)
+    if rgb.ndim != 3 or rgb.shape[2] != 3 or class_ids.shape != rgb.shape[:2]:
+        raise ValueError("rgb must be (H, W, 3) and class_ids (H, W).")
+    if occluder_classes is None:
+        occluder_classes = ADE20K_OCCLUDER_CLASSES
+
+    occluders = np.isin(class_ids, list(occluder_classes))
+    lab = cv2.cvtColor(rgb, cv2.COLOR_RGB2LAB)
+    seed = (class_ids == wall_class) & ~occluders
+    if not seed.any():
+        return seed
+
+    wall_lab = np.median(lab[seed].astype(np.float32), axis=0)
+    wood = _wood_like(rgb, lab, wall_lab)
+    similar = _wall_colored(lab, wall_lab)
+    edges = _strong_edges(rgb)
+    # Wood stops reclaim and snapping. Pixels the model already called wall
+    # stay, so a brown painted wall is not wiped out.
+    blocked = occluders | wood
+    # Grow through wall-coloured pixels, but not across a strong photo edge.
+    growable = ((seed | similar) & ~blocked & ~edges) | seed
+    grown = _components_touching(growable, seed)
+    return _snap_mask_to_edges(grown, edges, blocked, similar | seed)
 
 
 def offload_wall_model() -> None:
@@ -371,6 +592,96 @@ def _wall_class(model) -> int:
     return ADE20K_WALL_CLASS
 
 
+def _label_aliases(name: str) -> set[str]:
+    return {part.strip().lower() for part in str(name).split(",") if part.strip()}
+
+
+def _occluder_classes(model) -> frozenset[int]:
+    """Class ids that must stay uncovered, from the checkpoint names."""
+    found: set[int] = set()
+    for class_id, name in (model.config.id2label or {}).items():
+        if _label_aliases(name) & OCCLUDER_NAMES:
+            found.add(int(class_id))
+    for name, class_id in (model.config.label2id or {}).items():
+        if _label_aliases(name) & OCCLUDER_NAMES:
+            found.add(int(class_id))
+    return frozenset(found) if found else ADE20K_OCCLUDER_CLASSES
+
+
+def _resize_rgb(rgb: np.ndarray, size: tuple[int, int]) -> np.ndarray:
+    """`rgb` at (height, width) = `size`."""
+    height, width = size
+    if rgb.shape[0] == height and rgb.shape[1] == width:
+        return rgb
+    return cv2.resize(rgb, (width, height), interpolation=cv2.INTER_AREA)
+
+
+def _wall_colored(lab: np.ndarray, wall_lab: np.ndarray) -> np.ndarray:
+    """Pixels whose chroma matches the confident wall, including shadow."""
+    delta = lab.astype(np.float32) - wall_lab
+    chroma = np.hypot(delta[:, :, 1], delta[:, :, 2])
+    return chroma <= WALL_CHROMA_TOLERANCE
+
+
+def _wood_like(rgb: np.ndarray, lab: np.ndarray, wall_lab: np.ndarray) -> np.ndarray:
+    """Wood panelling: different chroma from the wall, brown, or vertical grain."""
+    hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
+    hue, saturation, value = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+    brown = (
+        ((hue <= WOOD_HUE_MAX) | (hue >= 170))
+        & (saturation >= WOOD_SATURATION_MIN)
+        & (value >= 30)
+        & (value <= 230)
+    )
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    across = cv2.blur(np.abs(cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3)), (5, 5))
+    down = cv2.blur(np.abs(cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3)), (5, 5))
+    grain = (across > down * WOOD_GRAIN_RATIO) & (across > WOOD_GRAIN_STRENGTH)
+    return ~_wall_colored(lab, wall_lab) & (brown | grain)
+
+
+def _strong_edges(rgb: np.ndarray) -> np.ndarray:
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    blurred = cv2.GaussianBlur(gray, (3, 3), 0)
+    return cv2.Canny(blurred, CANNY_LOW, CANNY_HIGH) > 0
+
+
+def _components_touching(mask: np.ndarray, seed: np.ndarray) -> np.ndarray:
+    """Connected parts of `mask` that overlap `seed`."""
+    count, labels = cv2.connectedComponents(mask.astype(np.uint8), connectivity=8)
+    if count <= 1:
+        return seed.copy()
+    touching = np.unique(labels[seed])
+    keep = np.zeros(mask.shape, dtype=bool)
+    for label in touching:
+        if label == 0:
+            continue
+        keep |= labels == label
+    return keep | seed
+
+
+def _snap_mask_to_edges(
+    mask: np.ndarray,
+    edges: np.ndarray,
+    blocked: np.ndarray,
+    allowed: np.ndarray,
+) -> np.ndarray:
+    """Move the mask rim onto a nearby photo edge without crossing it."""
+    kernel = np.ones((3, 3), dtype=np.uint8)
+    band = cv2.dilate(mask.astype(np.uint8), kernel, iterations=SNAP_RADIUS_PX).astype(
+        bool
+    )
+    band &= ~blocked & (allowed | mask | edges)
+    reachable = mask.copy()
+    for _ in range(SNAP_RADIUS_PX):
+        grow = cv2.dilate(reachable.astype(np.uint8), kernel).astype(bool)
+        reachable = reachable | (grow & band & ~edges)
+    # The edge pixel itself is the last wall pixel; the far side stays out.
+    rim = cv2.dilate(reachable.astype(np.uint8), kernel).astype(bool)
+    reachable |= rim & band & edges & allowed
+    return reachable
+
+
 def _output_size(shape: tuple[int, ...]) -> tuple[int, int] | None:
     """(width, height) to shrink an image of `shape` to, or None to keep it."""
     height, width = shape[:2]
@@ -394,7 +705,7 @@ def _shrink_mask(mask: np.ndarray) -> np.ndarray:
     covered = cv2.resize(
         mask.astype(np.uint8) * 255, size, interpolation=cv2.INTER_AREA
     )
-    return covered > 127
+    return covered > 0
 
 
 def _disc_px(radius: int) -> np.ndarray:
@@ -409,13 +720,29 @@ def _disc(fraction: float, shape: tuple[int, ...]) -> np.ndarray:
 
 
 def _clean_mask(mask: np.ndarray) -> np.ndarray:
-    """Remove specks of wall and fill pinholes in it."""
-    opened = cv2.morphologyEx(
-        mask.astype(np.uint8), cv2.MORPH_OPEN, _disc_px(OPEN_RADIUS_PX)
+    """Fill pinholes and drop specks without eating the wall rim."""
+    # Specks are removed by area first. Morph open would also shave the rim,
+    # and closing first would glue nearby specks onto the wall.
+    closed = cv2.morphologyEx(
+        _drop_specks(mask).astype(np.uint8),
+        cv2.MORPH_CLOSE,
+        _disc(CLEAN_RADIUS_FRACTION, mask.shape),
     )
-    return cv2.morphologyEx(
-        opened, cv2.MORPH_CLOSE, _disc(CLEAN_RADIUS_FRACTION, mask.shape)
-    ).astype(bool)
+    return _drop_specks(closed.astype(bool))
+
+
+def _drop_specks(mask: np.ndarray) -> np.ndarray:
+    """Remove tiny disconnected wall blobs that morph open used to erase."""
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(
+        mask.astype(np.uint8), connectivity=8
+    )
+    if count <= 1:
+        return mask
+    keep = np.zeros(mask.shape, dtype=bool)
+    for part in range(1, count):
+        if stats[part, cv2.CC_STAT_AREA] >= MIN_SPECK_AREA_PX:
+            keep |= labels == part
+    return keep
 
 
 def _find_room_corners(gray: np.ndarray, mask: np.ndarray) -> list[_Side]:
