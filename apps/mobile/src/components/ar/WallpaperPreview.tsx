@@ -507,7 +507,7 @@ const WallpaperPreview = ({
         <Image source={{ uri: frozenUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
       ) : null}
 
-      {view !== null && overlayQuad !== null && wallSize !== null && !finding ? (
+      {view !== null && overlayQuad !== null && wallSize !== null ? (
         <WallpaperOverlay
           quad={overlayQuad}
           view={view}
