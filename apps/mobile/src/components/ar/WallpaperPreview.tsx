@@ -48,7 +48,7 @@ type WallpaperPreviewProps = {
   /** Space taken by the panels above and the dock below, kept clear for the default outline. */
   topInset: number;
   bottomInset: number;
-  /** Hide freeze / adjust controls while the studio chrome is off-screen. */
+  /** Hide live freeze / adjust controls while the studio chrome is off-screen. Frozen frames keep them. */
   controlsVisible?: boolean;
   onFrozenChange?: (frozen: boolean) => void;
 };
@@ -223,6 +223,7 @@ const WallpaperPreview = ({
   const emptyMask = maps !== null && view !== null && !maskCoversView(maps, view);
   const masked = maps !== null && walls.length > 0 && !emptyMask;
   const frozen = frozenUri !== null;
+  const showPreviewControls = controlsVisible || frozen;
 
   useEffect(() => {
     onFrozenChange?.(frozen);
@@ -610,13 +611,13 @@ const WallpaperPreview = ({
         </View>
       ) : null}
 
-      {status !== null && controlsVisible ? (
+      {status !== null ? (
         <View style={[styles.statusWrap, { bottom: bottomInset + CONTROLS_HEIGHT }]} pointerEvents="none">
           <Text style={styles.status}>{status}</Text>
         </View>
       ) : null}
 
-      {controlsVisible ? (
+      {showPreviewControls ? (
         <View style={[styles.controls, { bottom: bottomInset }]}>
           <ControlButton
             label={frozenUri !== null ? t('wallpaper.live') : freezing ? t('wallpaper.freezing') : t('wallpaper.freeze')}
