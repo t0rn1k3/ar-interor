@@ -35,6 +35,10 @@ const HANDLE_SIZE = 44;
 const CONTROLS_HEIGHT = 52;
 const MARGIN = 24;
 const TAP_SLOP = 12;
+const MASK_SAMPLE_GRID = 20;
+/** Treat the mask as empty when wall pixels cover this share of the view or less. */
+const EMPTY_MASK_SHARE = 0.02;
+const MASK_EMPTY_ERROR = 'wallpaper.maskEmpty';
 
 type WallpaperPreviewProps = {
   swatch: string;
@@ -102,6 +106,27 @@ const sampleLabel = (maps: WallMaps, cover: CoverMapping, viewPoint: Point): num
   const y = Math.min(Math.max(Math.floor(image.y * maps.height), 0), maps.height - 1);
   return maps.labels[y * maps.width + x] ?? 0;
 };
+
+/** Share of a coarse view grid whose cover-mapped label is a wall id. */
+const labelHitShare = (maps: WallMaps, view: Size): number => {
+  const cover = coverMapping(maps, view);
+  let hits = 0;
+  const total = MASK_SAMPLE_GRID * MASK_SAMPLE_GRID;
+  for (let row = 0; row < MASK_SAMPLE_GRID; row += 1) {
+    for (let col = 0; col < MASK_SAMPLE_GRID; col += 1) {
+      const viewPoint = {
+        x: ((col + 0.5) / MASK_SAMPLE_GRID) * view.width,
+        y: ((row + 0.5) / MASK_SAMPLE_GRID) * view.height,
+      };
+      if (sampleLabel(maps, cover, viewPoint) !== 0) {
+        hits += 1;
+      }
+    }
+  }
+  return hits / total;
+};
+
+const maskCoversView = (maps: WallMaps, view: Size): boolean => labelHitShare(maps, view) > EMPTY_MASK_SHARE;
 
 const labelsForCover = (maps: WallMaps, coverMode: CoverMode, selectedId: number | null): Uint8Array => {
   if (coverMode !== 'this' || selectedId === null) {
@@ -195,7 +220,8 @@ const WallpaperPreview = ({
   const tapStart = useRef<Point | null>(null);
   const originalWalls = useRef<EditableWall[]>([]);
   const showCamera = focused && permission?.granted === true && frozenUri === null;
-  const masked = maps !== null && walls.length > 0;
+  const emptyMask = maps !== null && view !== null && !maskCoversView(maps, view);
+  const masked = maps !== null && walls.length > 0 && !emptyMask;
   const frozen = frozenUri !== null;
 
   useEffect(() => {
@@ -303,10 +329,24 @@ const WallpaperPreview = ({
     [textures],
   );
 
+  const rejectEmptyMask = useCallback(() => {
+    setMaps(null);
+    setWalls([]);
+    originalWalls.current = [];
+    setSelectedId(null);
+    setCoverMode('all');
+    setEditing(true);
+    setFindError(MASK_EMPTY_ERROR);
+  }, []);
+
   const onLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
-    setView({ width, height });
-    setQuad((current) => current ?? defaultQuad({ width, height }));
+    const nextView = { width, height };
+    setView(nextView);
+    setQuad((current) => current ?? defaultQuad(nextView));
+    if (maps !== null && !maskCoversView(maps, nextView)) {
+      rejectEmptyMask();
+    }
   };
 
   const onGrab = useCallback(() => {
@@ -350,6 +390,11 @@ const WallpaperPreview = ({
   }, []);
 
   const applyDetection = (found: WallMaps) => {
+    const currentView = viewRef.current ?? view;
+    if (currentView !== null && !maskCoversView(found, currentView)) {
+      rejectEmptyMask();
+      return;
+    }
     const nextWalls = wallsFromMaps(found);
     originalWalls.current = nextWalls.map((wall) => ({ ...wall, corners: asImageQuad(wall.corners) }));
     setMaps(found);
@@ -450,7 +495,7 @@ const WallpaperPreview = ({
     if (view === null) {
       return;
     }
-    if (maps !== null) {
+    if (masked) {
       setWalls(originalWalls.current.map((wall) => ({ ...wall, corners: asImageQuad(wall.corners) })));
       return;
     }
@@ -462,14 +507,18 @@ const WallpaperPreview = ({
     [overlayQuad, wallSizeM],
   );
 
-  const handleQuad = masked ? (editing ? selectedQuad : null) : editing ? quad : null;
+  const outlineEditing = editing || emptyMask;
+  const handleQuad = masked ? (editing ? selectedQuad : null) : outlineEditing ? quad : null;
   const showHandles = handleQuad !== null && view !== null && !finding;
+  const maskError = emptyMask ? MASK_EMPTY_ERROR : findError;
 
   let status: string | null = null;
   if (finding) {
     status = t('wallpaper.finding');
-  } else if (findError !== null) {
-    status = t('wallpaper.dragCorners', { error: te(findError) });
+  } else if (maskError !== null) {
+    status = t('wallpaper.dragCorners', {
+      error: maskError === MASK_EMPTY_ERROR ? t(MASK_EMPTY_ERROR) : te(maskError),
+    });
   } else if (masked) {
     status = walls.length === 1 ? t('wallpaper.wallFound') : t('wallpaper.wallsFound');
   }
@@ -519,7 +568,7 @@ const WallpaperPreview = ({
           wallSizeM={wallSize}
           swatch={swatch}
           pattern={pattern}
-          showOutline={editing && (!masked || selectedQuad !== null)}
+          showOutline={outlineEditing && (!masked || selectedQuad !== null)}
           labels={masked ? textures?.labels ?? null : null}
           shading={masked ? textures?.shading ?? null : null}
           outlines={masked ? overlayOutlines : undefined}
@@ -590,7 +639,7 @@ const WallpaperPreview = ({
                 }
               }}
             />
-          ) : findError !== null ? (
+          ) : maskError !== null ? (
             <ControlButton
               label={t('wallpaper.fill')}
               accessibilityLabel={t('wallpaper.fillA11y')}
@@ -605,12 +654,12 @@ const WallpaperPreview = ({
             onPress={resetOutline}
           />
           <ControlButton
-            label={editing ? t('wallpaper.done') : t('wallpaper.adjust')}
-            accessibilityLabel={editing ? t('wallpaper.hideHandles') : t('wallpaper.showHandles')}
+            label={outlineEditing ? t('wallpaper.done') : t('wallpaper.adjust')}
+            accessibilityLabel={outlineEditing ? t('wallpaper.hideHandles') : t('wallpaper.showHandles')}
             primary
             disabled={finding}
             onPress={() => {
-              if (!editing && masked && selectedId === null) {
+              if (!outlineEditing && masked && selectedId === null) {
                 const id = largestWallId(walls);
                 setSelectedId(id);
               }

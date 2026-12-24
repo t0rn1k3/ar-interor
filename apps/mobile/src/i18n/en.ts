@@ -198,6 +198,7 @@ export const en = {
   },
   wallpaper: {
     findFailed: 'Could not find the walls in this photo.',
+    maskEmpty: 'The found walls do not cover this view.',
     corner: 'Wall corner {n}',
     finding: 'Finding walls…',
     dragCorners: '{error} Drag the four dots onto the wall corners instead.',
