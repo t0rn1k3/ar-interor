@@ -116,8 +116,9 @@ class WallOutline(BaseModel):
 
 
 class WallSegmentation(BaseModel):
-    """Same shape as `WallSegmentation` in packages/shared-types. Both maps
-    are base64 of `width * height` bytes, one per pixel, rows top to bottom."""
+    """Same shape as `WallSegmentation` in packages/shared-types. All three
+    maps are base64 of `width * height` bytes, one per pixel, rows top to
+    bottom."""
 
     width: int
     height: int
@@ -126,6 +127,8 @@ class WallSegmentation(BaseModel):
     # The photo's brightness relative to the wall's usual brightness:
     # 128 is unchanged, lower is shadow, higher is light.
     shading_b64: str
+    # 255 on wall interior, 0 on wood and occluders, a 1 px ramp on the rim.
+    coverage_b64: str
     # Ordered left to right.
     walls: list[WallOutline]
 

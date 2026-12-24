@@ -7,7 +7,7 @@ image geometry, no AI: the wall area is cut at the room's corners, a
 four-corner outline is fitted to each wall, and the light and shadow the photo
 shows on each wall is kept as a shading map.
 
-The two maps are returned as raw bytes, one byte per pixel, rows from top to
+The three maps are returned as raw bytes, one byte per pixel, rows from top to
 bottom, so the app can load them straight into GPU textures.
 """
 
@@ -241,6 +241,10 @@ MIN_OUTLINE_COVER = 0.5
 # Shading byte that leaves the wallpaper's colour unchanged.
 SHADING_UNCHANGED = 128
 SHADING_BLUR_FRACTION = 0.003
+# Coverage is 255 on wall interior and 0 off the wall. A 3×3 mean is a 1 px
+# ramp on the snapped rim so the overlay can anti-alias that edge.
+COVERAGE_FULL = 255
+COVERAGE_RAMP_PX = 3
 
 
 class WallSegmentationError(ValueError):
@@ -267,7 +271,7 @@ class WallOutline:
 
 @dataclass(frozen=True)
 class WallSegmentation:
-    """Both maps hold `width * height` bytes, rows from top to bottom."""
+    """All three maps hold `width * height` bytes, rows from top to bottom."""
 
     width: int
     height: int
@@ -276,6 +280,8 @@ class WallSegmentation:
     # The photo's brightness relative to the wall's usual brightness:
     # 128 is unchanged, lower is shadow, higher is light.
     shading: bytes
+    # 255 on wall interior, 0 on wood and occluders, a 1 px ramp on the rim.
+    coverage: bytes
     # Ordered left to right.
     walls: list[WallOutline]
 
@@ -286,6 +292,7 @@ class WallSegmentation:
             "height": self.height,
             "labels_b64": base64.b64encode(self.labels).decode("ascii"),
             "shading_b64": base64.b64encode(self.shading).decode("ascii"),
+            "coverage_b64": base64.b64encode(self.coverage).decode("ascii"),
             "walls": [asdict(wall) for wall in self.walls],
         }
 
@@ -368,8 +375,14 @@ def segment_walls(rgb: np.ndarray, wall_mask: np.ndarray) -> WallSegmentation:
             )
         )
     shading = _shading_map(gray, labels)
+    coverage = _coverage_map(labels)
     return WallSegmentation(
-        width, height, labels.tobytes(), shading.tobytes(), outlines
+        width,
+        height,
+        labels.tobytes(),
+        shading.tobytes(),
+        coverage.tobytes(),
+        outlines,
     )
 
 
@@ -1062,3 +1075,10 @@ def _shading_map(gray: np.ndarray, labels: np.ndarray) -> np.ndarray:
     weight = cv2.GaussianBlur(is_wall, (0, 0), sigma)
     shading = np.where(weight > 1e-3, blurred / np.maximum(weight, 1e-3), 1.0)
     return np.clip(np.rint(shading * SHADING_UNCHANGED), 0, 255).astype(np.uint8)
+
+
+def _coverage_map(labels: np.ndarray) -> np.ndarray:
+    """255 on wall interior, 0 off the wall, a 1 px ramp on the snapped rim."""
+    wall = (labels > 0).astype(np.float32)
+    ramp = cv2.blur(wall, (COVERAGE_RAMP_PX, COVERAGE_RAMP_PX))
+    return np.rint(ramp * COVERAGE_FULL).astype(np.uint8)

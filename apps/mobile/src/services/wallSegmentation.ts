@@ -15,13 +15,15 @@ const UNREADABLE_ANSWER = 'The wall-finding service sent an answer the app could
 
 /** The walls found in a photo, with the worker's maps decoded and ready to become textures. */
 export interface WallMaps {
-  /** Size of the two maps in pixels. They have the photo's proportions, not its size. */
+  /** Size of the three maps in pixels. They have the photo's proportions, not its size. */
   width: number;
   height: number;
   /** One byte per pixel, rows from top to bottom: 0 where there is no wall, otherwise the `id` of the wall. */
   labels: Uint8Array;
   /** One byte per pixel: 128 is the wall's usual brightness, lower is shadow, higher is light. */
   shading: Uint8Array;
+  /** One byte per pixel: 255 on wall interior, 0 off the wall, a 1 px ramp on the edge. */
+  coverage: Uint8Array;
   /** At least one wall, ordered left to right. */
   walls: WallOutline[];
 }
@@ -111,7 +113,7 @@ const errorMessage = async (response: Response): Promise<string> => {
  * `width` × `height`, and every wall is drawn through its four corners.
  */
 const decode = (answer: unknown): WallMaps => {
-  const { width, height, labels_b64, shading_b64, walls } = (answer ?? {}) as {
+  const { width, height, labels_b64, shading_b64, coverage_b64, walls } = (answer ?? {}) as {
     [Key in keyof WallSegmentation]?: unknown;
   };
   if (
@@ -119,14 +121,20 @@ const decode = (answer: unknown): WallMaps => {
     isCount(height) &&
     typeof labels_b64 === 'string' &&
     typeof shading_b64 === 'string' &&
+    typeof coverage_b64 === 'string' &&
     Array.isArray(walls) &&
     walls.length > 0 &&
     walls.every(isWall)
   ) {
     const labels = fromBase64(labels_b64);
     const shading = fromBase64(shading_b64);
-    if (labels.length === width * height && shading.length === width * height) {
-      return { width, height, labels, shading, walls };
+    const coverage = fromBase64(coverage_b64);
+    if (
+      labels.length === width * height &&
+      shading.length === width * height &&
+      coverage.length === width * height
+    ) {
+      return { width, height, labels, shading, coverage, walls };
     }
   }
   console.warn('The wall-finding answer did not have the expected shape');

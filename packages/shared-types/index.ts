@@ -159,11 +159,11 @@ export interface WallOutline {
 
 /**
  * Response of the AI worker's `POST /segment-wall`. Mirrors `WallSegmentation`
- * in services/ai-3d-worker/main.py — keep the two in sync. Both maps are
+ * in services/ai-3d-worker/main.py — keep the two in sync. All three maps are
  * base64 of `width * height` bytes, one per pixel, rows from top to bottom.
  */
 export interface WallSegmentation {
-  /** Size of the two maps in pixels. They have the photo's proportions, not its size. */
+  /** Size of the three maps in pixels. They have the photo's proportions, not its size. */
   width: number;
   height: number;
   /** 0 where there is no wall, otherwise the `id` of the wall. */
@@ -173,6 +173,11 @@ export interface WallSegmentation {
    * unchanged, lower is shadow, higher is light.
    */
   shading_b64: string;
+  /**
+   * 255 on wall interior, 0 on wood and occluders, and a 1 px ramp on the
+   * snapped edge.
+   */
+  coverage_b64: string;
   /** Ordered left to right. */
   walls: WallOutline[];
 }

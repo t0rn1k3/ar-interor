@@ -14,6 +14,7 @@ import numpy as np
 
 from wall_segmentation import (
     ADE20K_WALL_CLASS,
+    COVERAGE_FULL,
     MAX_WALLS,
     OUTPUT_LONG_SIDE_PX,
     SHADING_UNCHANGED,
@@ -62,11 +63,12 @@ def photo(*areas, shape=SHAPE):
 
 
 def maps(result):
-    """The result's label and shading maps as (height, width) arrays."""
+    """The result's label, shading and coverage maps as (height, width) arrays."""
     shape = (result.height, result.width)
     labels = np.frombuffer(result.labels, dtype=np.uint8).reshape(shape)
     shading = np.frombuffer(result.shading, dtype=np.uint8).reshape(shape)
-    return labels, shading
+    coverage = np.frombuffer(result.coverage, dtype=np.uint8).reshape(shape)
+    return labels, shading, coverage
 
 
 class WallSegmentationTest(unittest.TestCase):
@@ -84,7 +86,7 @@ class WallSegmentationTest(unittest.TestCase):
     def assert_labels(self, result, *wall_masks):
         """Wall k's pixels are labelled k, the first mask being wall 1, and
         the rest of the photo 0."""
-        labels, _ = maps(result)
+        labels, _, _ = maps(result)
         expected = np.zeros(labels.shape, dtype=np.uint8)
         for wall_id, mask in enumerate(wall_masks, start=1):
             expected[mask] = wall_id
@@ -152,7 +154,7 @@ class WallSegmentationTest(unittest.TestCase):
         # furniture and the window uncovered.
         self.assert_outline(result.walls[0], corners)
         self.assert_labels(result, wall)
-        labels, _ = maps(result)
+        labels, _, _ = maps(result)
         for uncovered in (sofa, cabinet, window):
             self.assertLess(labels[uncovered].mean(), 0.02)
 
@@ -180,7 +182,7 @@ class WallSegmentationTest(unittest.TestCase):
         self.assertEqual(int(strip.sum()), 3 * 320)
         result = segment_walls(photo((wall, WALL), (furniture, 90)), wall)
         self.assertEqual(len(result.walls), 1)
-        labels, _ = maps(result)
+        labels, _, _ = maps(result)
         self.assertTrue((labels[strip] > 0).all())
         self.assertLess(labels[furniture].mean(), 0.02)
         self.assert_labels(result, wall)
@@ -255,7 +257,7 @@ class WallSegmentationTest(unittest.TestCase):
             photo((wall, WALL), (lamp_light, 200), (shadow, 80)), wall
         )
         self.assertEqual(len(result.walls), 1)
-        _, shading = maps(result)
+        _, shading, _ = maps(result)
         # Most of the wall is WALL bright, so that is "unchanged".
         self.assertEqual(shading[180, 240], SHADING_UNCHANGED)
         self.assertEqual(shading[60, 240], round(SHADING_UNCHANGED * 200 / WALL))
@@ -265,6 +267,18 @@ class WallSegmentationTest(unittest.TestCase):
         # ... and away from the wall there is nothing to shade.
         self.assertEqual(shading[180, 10], SHADING_UNCHANGED)
 
+    def test_coverage_is_opaque_inside_and_clear_off_the_wall(self):
+        wall = rectangle(40, 30, 440, 330)
+        result = segment_walls(photo((wall, WALL)), wall)
+        labels, _, coverage = maps(result)
+        self.assertEqual(coverage[180, 240], COVERAGE_FULL)
+        self.assertEqual(coverage[180, 10], 0)
+        self.assertTrue((coverage[labels > 0] > 0).all())
+        # The snapped rim is a 1 px ramp: neither fully covered nor empty.
+        rim = coverage[180, 40]
+        self.assertGreater(rim, 0)
+        self.assertLess(rim, COVERAGE_FULL)
+
     def test_large_photo_is_shrunk(self):
         shape = (1440, 1920)
         corners = [(240, 200), (1680, 360), (1680, 1080), (240, 1280)]
@@ -273,6 +287,7 @@ class WallSegmentationTest(unittest.TestCase):
         self.assertEqual((result.width, result.height), (OUTPUT_LONG_SIDE_PX, 768))
         self.assertEqual(len(result.labels), result.width * result.height)
         self.assertEqual(len(result.shading), result.width * result.height)
+        self.assertEqual(len(result.coverage), result.width * result.height)
         # Corners are fractions of the photo, so they do not depend on its size.
         scale = OUTPUT_LONG_SIDE_PX / 1920
         self.assert_outline(
@@ -286,14 +301,17 @@ class WallSegmentationTest(unittest.TestCase):
         result = segment_walls(photo((wall, WALL)), wall)
         data = result.to_dict()
         self.assertEqual(
-            set(data), {"width", "height", "labels_b64", "shading_b64", "walls"}
+            set(data),
+            {"width", "height", "labels_b64", "shading_b64", "coverage_b64", "walls"},
         )
         self.assertEqual(set(data["walls"][0]), {"id", "corners", "area_fraction"})
         self.assertEqual(len(data["walls"][0]["corners"]), 4)
         self.assertEqual(set(data["walls"][0]["corners"][0]), {"x", "y"})
         self.assertEqual(base64.b64decode(data["labels_b64"]), result.labels)
         self.assertEqual(base64.b64decode(data["shading_b64"]), result.shading)
+        self.assertEqual(base64.b64decode(data["coverage_b64"]), result.coverage)
         self.assertEqual(len(result.labels), data["width"] * data["height"])
+        self.assertEqual(len(result.coverage), data["width"] * data["height"])
 
     def test_no_wall(self):
         with self.assertRaises(WallSegmentationError):
@@ -349,9 +367,11 @@ class WallMaskRefineTest(unittest.TestCase):
         self.assertFalse(refined[180, 400])
 
         result = segment_walls(rgb, refined)
-        labels, _ = maps(result)
+        labels, _, coverage = maps(result)
         self.assertTrue((labels[wall] > 0).mean() > 0.98)
         self.assertLess(labels[wood].mean(), 0.02)
+        self.assertEqual(coverage[180, 200], COVERAGE_FULL)
+        self.assertEqual(coverage[180, 414], 0)
 
     def test_shadowed_wall_is_reclaimed(self):
         wall = rectangle(40, 30, 440, 330)
