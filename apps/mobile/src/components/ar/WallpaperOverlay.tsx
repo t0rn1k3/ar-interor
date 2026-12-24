@@ -296,53 +296,62 @@ const WallpaperMesh = ({
   );
 
   useEffect(() => {
-    const material = materialRef.current;
-    if (material === null) {
-      return;
-    }
-    const { uniforms } = material;
-    const wallCount = Math.min(outlines.length, MAX_WALLS);
-    const masked = labels !== null && shading !== null && wallCount > 0;
-    const toWall = viewToWall(quad);
-    material.visible = masked || toWall !== null;
-    if (toWall !== null) {
-      (uniforms.uToWall.value as Matrix3).set(...toWall);
-    }
-    (uniforms.uView.value as Vector2).set(view.width, view.height);
-    (uniforms.uWallM.value as Vector2).set(wallSizeM.width, wallSizeM.height);
-    uniforms.uBase.value = rgb(swatch);
-    uniforms.uAccent.value = rgb(pattern.accent);
-    uniforms.uStyle.value = STYLE_INDEX[pattern.style];
-    uniforms.uRepeat.value = pattern.repeatM;
-    quad.forEach((corner, index) => {
-      (uniforms[`uC${index}`].value as Vector2).set(corner.x, corner.y);
-    });
-    uniforms.uOutline.value = showOutline ? 1 : 0;
-    uniforms.uMasked.value = masked ? 1 : 0;
-    uniforms.uWallCount.value = masked ? wallCount : 0;
-    uniforms.uLabels.value = labels ?? placeholders.labels;
-    uniforms.uShading.value = shading ?? placeholders.shading;
+    let frame = 0;
+    const applyUniforms = () => {
+      const material = materialRef.current;
+      if (material === null) {
+        // The demand canvas can mount the mesh after this effect; retry next frame.
+        frame = requestAnimationFrame(applyUniforms);
+        return;
+      }
+      const { uniforms } = material;
+      const wallCount = Math.min(outlines.length, MAX_WALLS);
+      const masked = labels !== null && shading !== null && wallCount > 0;
+      const toWall = viewToWall(quad);
+      material.visible = masked || toWall !== null;
+      if (toWall !== null) {
+        (uniforms.uToWall.value as Matrix3).set(...toWall);
+      }
+      (uniforms.uView.value as Vector2).set(view.width, view.height);
+      (uniforms.uWallM.value as Vector2).set(wallSizeM.width, wallSizeM.height);
+      uniforms.uBase.value = rgb(swatch);
+      uniforms.uAccent.value = rgb(pattern.accent);
+      uniforms.uStyle.value = STYLE_INDEX[pattern.style];
+      uniforms.uRepeat.value = pattern.repeatM;
+      quad.forEach((corner, index) => {
+        (uniforms[`uC${index}`].value as Vector2).set(corner.x, corner.y);
+      });
+      uniforms.uOutline.value = showOutline ? 1 : 0;
+      uniforms.uMasked.value = masked ? 1 : 0;
+      uniforms.uWallCount.value = masked ? wallCount : 0;
+      uniforms.uLabels.value = labels ?? placeholders.labels;
+      uniforms.uShading.value = shading ?? placeholders.shading;
 
-    const matrices = uniforms.uToWalls.value as Matrix3[];
-    const sizes = uniforms.uWallMs.value as Vector2[];
-    for (let index = 0; index < MAX_WALLS; index += 1) {
-      const outline = masked ? outlines[index] : undefined;
-      setWallMatrix(matrices[index], outline);
-      const size =
-        outline === undefined
-          ? wallSizeM
-          : wallCount === 1
+      const matrices = uniforms.uToWalls.value as Matrix3[];
+      const sizes = uniforms.uWallMs.value as Vector2[];
+      for (let index = 0; index < MAX_WALLS; index += 1) {
+        const outline = masked ? outlines[index] : undefined;
+        setWallMatrix(matrices[index], outline);
+        const size =
+          outline === undefined
             ? wallSizeM
-            : estimateWallSize(outline, null);
-      sizes[index].set(size.width, size.height);
-    }
+            : wallCount === 1
+              ? wallSizeM
+              : estimateWallSize(outline, null);
+        sizes[index].set(size.width, size.height);
+      }
 
-    if (masked && labels !== null) {
-      const cover = coverMapping({ width: labels.image.width, height: labels.image.height }, view);
-      (uniforms.uCoverOrigin.value as Vector2).set(cover.origin.x, cover.origin.y);
-      (uniforms.uCoverSize.value as Vector2).set(cover.size.width, cover.size.height);
-    }
-    invalidate();
+      if (masked && labels !== null) {
+        const cover = coverMapping({ width: labels.image.width, height: labels.image.height }, view);
+        (uniforms.uCoverOrigin.value as Vector2).set(cover.origin.x, cover.origin.y);
+        (uniforms.uCoverSize.value as Vector2).set(cover.size.width, cover.size.height);
+      }
+      invalidate();
+    };
+    applyUniforms();
+    return () => {
+      cancelAnimationFrame(frame);
+    };
   }, [
     quad,
     view,
@@ -370,8 +379,9 @@ const WallpaperOverlay = (props: WallpaperOverlayProps) => (
     <Canvas
       style={styles.canvas}
       frameloop="demand"
-      onCreated={({ gl }) => {
+      onCreated={({ gl, invalidate }) => {
         gl.setClearColor(0x000000, 0);
+        invalidate();
       }}
     >
       <WallpaperMesh {...props} />
